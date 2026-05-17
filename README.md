@@ -30,7 +30,7 @@ Biological Code connects large language models with professional biological data
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourname/biological-code.git
+git clone https://github.com/wjyxiaojiu-del/biological-code.git
 cd biological-code
 
 # Create virtual environment
