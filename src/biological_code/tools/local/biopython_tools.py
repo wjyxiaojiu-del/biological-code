@@ -10,6 +10,7 @@ from biological_code.tools.registry import bio_tool
 @bio_tool(
     name="parse_fasta",
     description="Parse a FASTA format sequence string and return basic statistics.",
+    agent="bioinfo",
 )
 def parse_fasta(sequence: str) -> dict:
     """Parse FASTA sequence and return stats.
@@ -49,6 +50,7 @@ def parse_fasta(sequence: str) -> dict:
 @bio_tool(
     name="translate_dna",
     description="Translate a DNA sequence to protein using standard genetic code.",
+    agent="bioinfo",
 )
 def translate_dna(
     sequence: str,
@@ -82,6 +84,7 @@ def translate_dna(
 @bio_tool(
     name="reverse_complement",
     description="Return the reverse complement of a DNA sequence.",
+    agent="bioinfo",
 )
 def reverse_complement(sequence: str) -> dict:
     """Compute reverse complement of a DNA sequence.
@@ -107,6 +110,7 @@ def reverse_complement(sequence: str) -> dict:
 @bio_tool(
     name="find_orfs",
     description="Find all open reading frames (ORFs) in a DNA sequence.",
+    agent="bioinfo",
 )
 def find_orfs(sequence: str, min_length: int = 30) -> dict:
     """Find ORFs in a DNA sequence.
@@ -175,6 +179,7 @@ def find_orfs(sequence: str, min_length: int = 30) -> dict:
 @bio_tool(
     name="design_primers",
     description="Design PCR primers for a given DNA sequence using Primer3.",
+    agent="experiment",
 )
 def design_primers(
     sequence: str,
@@ -254,6 +259,7 @@ def design_primers(
 @bio_tool(
     name="gc_content",
     description="Calculate GC content percentage of a DNA sequence.",
+    agent="bioinfo",
 )
 def gc_content(sequence: str) -> dict:
     """Calculate GC content of a DNA sequence.

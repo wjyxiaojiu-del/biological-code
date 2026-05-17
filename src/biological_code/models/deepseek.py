@@ -7,6 +7,20 @@ from openai import AsyncOpenAI, OpenAI
 from biological_code.config import get_settings
 from biological_code.exceptions import LLMError
 
+# Valid reasoning_effort values for V4-Pro thinking mode
+_VALID_REASONING_EFFORTS = {"low", "medium", "high", "max", "xhigh", "none"}
+
+# Module-level singleton instance
+_deepseek_client_instance: "DeepSeekClient | None" = None
+
+
+def get_deepseek_client() -> "DeepSeekClient":
+    """Return the singleton DeepSeekClient instance."""
+    global _deepseek_client_instance
+    if _deepseek_client_instance is None:
+        _deepseek_client_instance = DeepSeekClient()
+    return _deepseek_client_instance
+
 
 class DeepSeekClient:
     """Unified client for DeepSeek V4 series models.
@@ -61,7 +75,7 @@ class DeepSeekClient:
 
     def chat(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         model: str | None = None,
         temperature: float = 0.3,
         max_tokens: int = 4096,
@@ -73,6 +87,7 @@ class DeepSeekClient:
 
         Args:
             messages: List of message dicts with 'role' and 'content'.
+                May also contain 'tool_calls' or 'reasoning_content'.
             model: Model name override. Defaults to Pro model.
             temperature: Sampling temperature (0-2).
             max_tokens: Maximum tokens to generate.
@@ -102,6 +117,11 @@ class DeepSeekClient:
 
         # V4-Pro thinking mode
         if reasoning_effort and model == self.pro_model:
+            if reasoning_effort not in _VALID_REASONING_EFFORTS:
+                raise LLMError(
+                    f"Invalid reasoning_effort: '{reasoning_effort}'. "
+                    f"Valid values: {', '.join(sorted(_VALID_REASONING_EFFORTS))}"
+                )
             payload["reasoning_effort"] = reasoning_effort
 
         payload.update(kwargs)
@@ -114,7 +134,7 @@ class DeepSeekClient:
 
     def quick_chat(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         max_tokens: int = 1024,
     ) -> str:
         """Fast chat using V4-Flash for simple queries.
@@ -134,7 +154,7 @@ class DeepSeekClient:
 
     async def achat(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         model: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:

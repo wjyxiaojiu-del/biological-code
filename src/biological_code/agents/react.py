@@ -3,8 +3,8 @@
 import json
 from typing import Any
 
-from biological_code.models.deepseek import DeepSeekClient
-from biological_code.tools.registry import get_registry
+from biological_code.models.deepseek import get_deepseek_client
+from biological_code.tools.registry import get_registry, get_call_log
 from biological_code.prompts.cache import PromptCache
 
 # Token budget constants
@@ -19,22 +19,51 @@ class ReActAgent:
     def __init__(self, name: str = "react", max_steps: int = 10) -> None:
         self.name = name
         self.max_steps = max_steps
-        self.llm = DeepSeekClient()
+        self.llm = get_deepseek_client()
         self.tools = get_registry()
         self._prompt_cache = PromptCache()
 
-    def _build_system_prompt(self, intent_hint: str | None = None) -> str:
+    def _get_filtered_schemas(
+        self, agent_category: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Return tool schemas filtered by agent category plus general tools."""
+        if not agent_category:
+            return self.tools.schemas
+        filtered = self.tools.schemas_for_agent(agent_category)
+        general = self.tools.schemas_for_agent("general")
+        seen: set[str] = set()
+        schemas: list[dict[str, Any]] = []
+        for s in filtered + general:
+            name = s["function"]["name"]
+            if name not in seen:
+                seen.add(name)
+                schemas.append(s)
+        return schemas
+
+    def _build_system_prompt(
+        self,
+        intent_hint: str | None = None,
+        agent_category: str | None = None,
+    ) -> str:
         """Build the system prompt using PromptCache.
 
         Uses Jinja2 template when available, falls back to inline prompt.
         Caches compiled prompt by tools hash for reuse across calls.
+
+        Args:
+            intent_hint: Detected intent for context.
+            agent_category: Tool category filter (e.g. 'literature', 'experiment', 'bioinfo').
+                If None, all tools are included.
         """
         # Choose template based on agent name
         template_map = {
             "experiment_design": "experiment.j2",
             "literature": "literature.j2",
+            "bioinfo": "bioinfo.j2",
         }
         template_name = template_map.get(self.name)
+
+        schemas = self._get_filtered_schemas(agent_category)
 
         extra_context = {}
         if intent_hint:
@@ -45,7 +74,7 @@ class ReActAgent:
             try:
                 return self._prompt_cache.compile(
                     template_name,
-                    tools=self.tools.schemas,
+                    tools=schemas,
                     extra_context=extra_context or None,
                 )
             except Exception:
@@ -53,9 +82,9 @@ class ReActAgent:
 
         # Inline fallback prompt
         tool_descriptions = []
-        for tool_name in self.tools.list_tools():
-            tool = self.tools.get(tool_name)
-            tool_descriptions.append(f"- {tool.name}: {tool.description}")
+        for tool_schema in schemas:
+            func = tool_schema.get("function", {})
+            tool_descriptions.append(f"- {func.get('name', 'unknown')}: {func.get('description', '')}")
 
         prompt = f"""You are an expert biological research assistant named Biological Code.
 Your task is to help users with biological research through careful reasoning and tool use.
@@ -103,7 +132,7 @@ Input: [JSON parameters or your answer]
                 total_chars += len(tc.get("function", {}).get("name", ""))
         return total_chars // CHARS_PER_TOKEN
 
-    def _trim_context_if_needed(self, messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    def _trim_context_if_needed(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Trim old tool/observation messages if context is too large.
 
         Keeps system prompt (first message) and recent messages,
@@ -128,6 +157,23 @@ Input: [JSON parameters or your answer]
             "content": f"[{removed} earlier messages trimmed to fit context window]",
         })
         return trimmed
+
+    def _execute_with_retry(
+        self, tool_name: str, args: dict[str, Any], max_retries: int = 1
+    ) -> Any:
+        """Execute a tool with retry on transient network errors."""
+        import time
+
+        retryable = ("timeout", "connection", "429", "rate limit", "too many requests")
+        for attempt in range(max_retries + 1):
+            try:
+                return self.tools.execute(tool_name, args)
+            except Exception as e:
+                msg = str(e).lower()
+                is_retryable = any(k in msg for k in retryable)
+                if not is_retryable or attempt == max_retries:
+                    raise
+                time.sleep(2 ** attempt)
 
     def _parse_action(self, text: str) -> tuple[str, dict[str, Any]] | None:
         """Parse ACTION and INPUT from LLM output (fallback mode).
@@ -158,12 +204,18 @@ Input: [JSON parameters or your answer]
 
         return (action_match, params)
 
-    def run(self, user_query: str, intent_hint: str | None = None) -> str:
+    def run(
+        self,
+        user_query: str,
+        intent_hint: str | None = None,
+        agent_category: str | None = None,
+    ) -> str:
         """Execute the ReAct loop.
 
         Args:
             user_query: The user's natural language request.
             intent_hint: Optional intent classification hint.
+            agent_category: Tool category filter for this agent.
 
         Returns:
             Final answer as a string.
@@ -186,8 +238,10 @@ Input: [JSON parameters or your answer]
                 "Get your key at: https://platform.deepseek.com"
             )
 
-        system_prompt = self._build_system_prompt(intent_hint)
-        messages: list[dict[str, str]] = [
+        system_prompt = self._build_system_prompt(intent_hint, agent_category)
+        tool_schemas = self._get_filtered_schemas(agent_category)
+
+        messages: list[dict[str, Any]] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_query},
         ]
@@ -201,7 +255,7 @@ Input: [JSON parameters or your answer]
             # Call LLM with native tool calling
             response = self.llm.chat(
                 messages=messages,
-                tools=self.tools.schemas,
+                tools=tool_schemas,
                 temperature=0.2,
                 max_tokens=2048,
             )
@@ -216,6 +270,9 @@ Input: [JSON parameters or your answer]
                     "content": content,
                     "tool_calls": message["tool_calls"],
                 }
+                # DeepSeek V4 thinking mode: pass back reasoning_content
+                if message.get("reasoning_content"):
+                    assistant_msg["reasoning_content"] = message["reasoning_content"]
                 messages.append(assistant_msg)
 
                 for tool_call in message["tool_calls"]:
@@ -226,7 +283,7 @@ Input: [JSON parameters or your answer]
                         args = {}
 
                     try:
-                        result = self.tools.execute(tool_name, args)
+                        result = self._execute_with_retry(tool_name, args)
                         raw_output = json.dumps(result, ensure_ascii=False, default=str)
                         obs = f"Tool '{tool_name}' returned: {self._truncate_tool_output(raw_output)}"
                     except Exception as e:
@@ -255,18 +312,22 @@ Input: [JSON parameters or your answer]
                 return params.get("answer", content)
 
             try:
-                result = self.tools.execute(action_name, params)
+                result = self._execute_with_retry(action_name, params)
                 raw_obs = json.dumps(result, ensure_ascii=False, default=str)
                 obs = f"Observation: {self._truncate_tool_output(raw_obs)}"
             except Exception as e:
                 obs = f"Error: {e}"
 
             observations.append(obs)
-            messages.append({"role": "assistant", "content": content})
+            assistant_text_msg: dict[str, Any] = {"role": "assistant", "content": content}
+            if message.get("reasoning_content"):
+                assistant_text_msg["reasoning_content"] = message["reasoning_content"]
+            messages.append(assistant_text_msg)
             messages.append({"role": "user", "content": obs})
 
         # Max steps reached
         return (
             f"[Reached max steps ({self.max_steps})]\n\n"
-            f"Latest observations:\n" + "\n".join(observations[-3:])
+            f"Full observation trace ({len(observations)} steps):\n"
+            + "\n".join(f"{i + 1}. {obs}" for i, obs in enumerate(observations))
         )

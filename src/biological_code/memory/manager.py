@@ -9,7 +9,7 @@ from typing import Any
 from biological_code.memory.working import WorkingMemory
 from biological_code.memory.episodic import EpisodicMemory
 from biological_code.memory.semantic import SemanticMemory
-from biological_code.models.deepseek import DeepSeekClient
+from biological_code.models.deepseek import get_deepseek_client
 from biological_code.exceptions import MemoryError
 
 # Auto-summarize threshold: summarize after this many turns
@@ -27,7 +27,7 @@ class MemoryManager:
         self.session_id = session_id or f"session-{uuid.uuid4().hex[:8]}"
         self.working = WorkingMemory(max_turns=20)
         self.episodic = EpisodicMemory()
-        self._llm = DeepSeekClient()
+        self._llm = get_deepseek_client()
 
         # Lazy-init semantic memory (heavy: loads embedding model)
         self._semantic: SemanticMemory | None = None

@@ -12,6 +12,7 @@ from rich.table import Table
 
 from biological_code.agents.router import IntentRouter
 from biological_code.memory.manager import MemoryManager
+from biological_code.tools.registry import get_call_log
 from biological_code.tools.ncbi import search_pubmed
 from biological_code.tools.uniprot import search_uniprot
 from biological_code.tools.alphafold import get_alphafold_structure
@@ -94,6 +95,48 @@ def _build_memory_context(memory: MemoryManager, query: str) -> str | None:
     return "\n\n".join(parts) if parts else None
 
 
+def _print_tool_call_log() -> None:
+    """Display tool call log as a table after agent response."""
+    call_log = get_call_log()
+    records = call_log.to_dicts()
+    if not records:
+        return
+
+    table = Table(title="Tool Call Log", show_lines=True, title_style="bold cyan")
+    table.add_column("#", style="dim", justify="right")
+    table.add_column("Tool", style="cyan", no_wrap=True)
+    table.add_column("Agent", style="green")
+    table.add_column("Status", justify="center")
+    table.add_column("Latency", justify="right")
+    table.add_column("Arguments", style="dim")
+
+    for i, r in enumerate(records, 1):
+        status = "[green]OK[/green]" if r["success"] else "[red]FAIL[/red]"
+        args_str = str(r["arguments"])[:60]
+        table.add_row(
+            str(i),
+            r["tool"],
+            r["agent"],
+            status,
+            f"{r['latency_ms']:.0f}ms",
+            args_str,
+        )
+
+    # Summary line
+    summary = call_log.summary()
+    table.add_section()
+    table.add_row(
+        "",
+        "[bold]Total[/bold]",
+        "",
+        f"{summary['success_count']}/{summary['total_calls']}",
+        f"{summary['avg_latency_ms']:.0f}ms",
+        "",
+    )
+
+    console.print(table)
+
+
 @app.command()
 def chat(
     model: Optional[str] = typer.Option(None, "--model", "-m", help="Override model name"),
@@ -157,6 +200,9 @@ def chat(
             border_style="cyan",
         ))
 
+        # Show tool call log for transparency
+        _print_tool_call_log()
+
 
 @app.command()
 def ask(
@@ -168,6 +214,7 @@ def ask(
         response = router.run(question)
 
     console.print(Panel(Markdown(response), title="[bold cyan]Answer[/bold cyan]", border_style="cyan"))
+    _print_tool_call_log()
 
 
 @app.command()
@@ -448,6 +495,40 @@ def doctor() -> None:
         console.print("\n[bold green]Environment looks good![/bold green]")
         if not has_key:
             console.print("[dim]Note: Some features require a DeepSeek API key.[/dim]")
+
+
+@app.command()
+def eval_cmd(
+    category: Optional[str] = typer.Option(None, "--category", "-c", help="Filter: literature/experiment/bioinfo/mixed"),
+    output: Optional[str] = typer.Option(None, "--output", "-o", help="Export JSON to file"),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progress"),
+) -> None:
+    """Run Agent benchmark and show evaluation metrics."""
+    from biological_code.evaluation.runner import BenchmarkRunner
+
+    runner = BenchmarkRunner(router)
+
+    with console.status("[bold blue]Running benchmark...[/bold blue]"):
+        if category:
+            metrics = runner.run_category(category, verbose=verbose)
+        else:
+            metrics = runner.run_all(verbose=verbose)
+
+    # Print report
+    console.print()
+    console.print(Panel(
+        Markdown(runner.report()),
+        title="[bold cyan]Agent Benchmark Report[/bold cyan]",
+        border_style="cyan",
+    ))
+
+    if output:
+        runner.export_json(output)
+        console.print(f"\n[dim]Results exported to {output}[/dim]")
+
+
+# Register with proper command name
+app.command(name="eval")(eval_cmd)
 
 
 @app.command()

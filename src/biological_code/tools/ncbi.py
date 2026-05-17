@@ -31,6 +31,7 @@ def _ncbi_common_params() -> str:
         "Returns article titles, PMIDs, and publication years. "
         "Use MeSH terms for best results."
     ),
+    agent="literature",
 )
 @cached_tool(ttl=300)
 def search_pubmed(query: str, max_results: int = 10) -> dict[str, Any]:
@@ -111,6 +112,7 @@ def search_pubmed(query: str, max_results: int = 10) -> dict[str, Any]:
 @bio_tool(
     name="fetch_pubmed_abstract",
     description="Fetch the abstract of a PubMed article by its PMID.",
+    agent="literature",
 )
 @cached_tool(ttl=3600)
 def fetch_pubmed_abstract(pmid: str) -> dict[str, Any]:
@@ -227,6 +229,7 @@ def _parse_pubmed_xml(xml_text: str, pmid: str) -> dict[str, Any]:
 @bio_tool(
     name="search_nucleotide",
     description="Search NCBI Nucleotide database for gene or sequence records.",
+    agent="bioinfo",
 )
 @cached_tool(ttl=600)
 def search_nucleotide(query: str, max_results: int = 5) -> dict[str, Any]:

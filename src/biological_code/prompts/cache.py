@@ -49,7 +49,7 @@ class PromptCache:
     ) -> str:
         """Generate deterministic cache key."""
         key_data = f"{template_name}:{tools_hash}:{sorted((extra_context or {}).items())}"
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.sha256(key_data.encode()).hexdigest()[:32]
 
     def get(
         self,
@@ -124,7 +124,7 @@ class PromptCache:
     def _hash_tools(tools: list[dict]) -> str:
         """Create a hash representing tool definitions."""
         import json
-        return hashlib.md5(
+        return hashlib.sha256(
             json.dumps(tools, sort_keys=True).encode()
         ).hexdigest()[:16]
 

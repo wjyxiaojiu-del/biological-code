@@ -6,6 +6,7 @@ from biological_code.agents.router import IntentRouter
 from biological_code.agents.react import ReActAgent
 from biological_code.agents.experiment import ExperimentAgent
 from biological_code.agents.literature import LiteratureAgent
+from biological_code.agents.bioinfo import BioinfoAgent
 
 
 class TestIntentRouter:
@@ -45,12 +46,37 @@ class TestIntentRouter:
         assert intent == "general"
 
     def test_route_returns_agent(self) -> None:
-        agent = self.router.route("设计实验方案")
+        agent, intent, category = self.router.route("设计实验方案")
         assert isinstance(agent, ReActAgent)
 
     def test_route_experiment_returns_experiment_agent(self) -> None:
-        agent = self.router.route("设计一个PCR引物实验方案")
+        agent, intent, category = self.router.route("设计一个PCR引物实验方案")
         assert isinstance(agent, ExperimentAgent)
+        assert intent == "experiment_design"
+        assert category == "experiment"
+
+    def test_route_literature_returns_literature_agent(self) -> None:
+        agent, intent, category = self.router.route("找几篇关于CRISPR的文献")
+        assert isinstance(agent, LiteratureAgent)
+        assert intent == "literature_review"
+        assert category == "literature"
+
+    def test_route_sequence_returns_bioinfo_agent(self) -> None:
+        agent, intent, category = self.router.route("分析这段DNA序列的ORF")
+        assert isinstance(agent, BioinfoAgent)
+        assert intent == "sequence_analysis"
+        assert category == "bioinfo"
+
+    def test_route_pathway_returns_bioinfo_agent(self) -> None:
+        agent, intent, category = self.router.route("KEGG通路富集分析")
+        assert isinstance(agent, BioinfoAgent)
+        assert intent == "pathway_analysis"
+        assert category == "bioinfo"
+
+    def test_route_general_returns_default(self) -> None:
+        agent, intent, category = self.router.route("hello world")
+        assert intent == "general"
+        assert category is None
 
 
 class TestExperimentAgent:
@@ -89,6 +115,34 @@ class TestLiteratureAgent:
         assert "summar" in prompt.lower()
 
 
+class TestBioinfoAgent:
+    """Tests for BioinfoAgent."""
+
+    def test_is_react_subclass(self) -> None:
+        agent = BioinfoAgent()
+        assert isinstance(agent, ReActAgent)
+
+    def test_name(self) -> None:
+        agent = BioinfoAgent()
+        assert agent.name == "bioinfo"
+
+    def test_system_prompt_contains_sequence_guidelines(self) -> None:
+        agent = BioinfoAgent()
+        prompt = agent._build_system_prompt()
+        assert "sequence" in prompt.lower() or "analysis" in prompt.lower()
+
+    def test_tool_filtering(self) -> None:
+        """Test that BioinfoAgent filters tools by bioinfo category."""
+        agent = BioinfoAgent()
+        # Build prompt with bioinfo category
+        prompt = agent._build_system_prompt(agent_category="bioinfo")
+        # Should contain bioinfo tools like search_uniprot
+        assert "search_uniprot" in prompt or "UniProt" in prompt
+        # Should NOT contain experiment-only tools like design_primers
+        # (design_primers is in the "experiment" category)
+        assert "design_primers" not in prompt
+
+
 class TestReActAgent:
     """Tests for ReActAgent."""
 
@@ -118,3 +172,14 @@ class TestReActAgent:
         assert result is not None
         assert result[0] == "test_tool"
         assert "query" in result[1]
+
+    def test_build_system_prompt_with_category(self) -> None:
+        """Test that agent_category filters tools in prompt."""
+        agent = ReActAgent()
+        prompt_all = agent._build_system_prompt()
+        prompt_lit = agent._build_system_prompt(agent_category="literature")
+        # Literature prompt should have search_pubmed
+        assert "search_pubmed" in prompt_lit
+        # Both should be valid strings
+        assert len(prompt_all) > 100
+        assert len(prompt_lit) > 100

@@ -20,6 +20,7 @@ SEARCH_BASE = "https://rest.uniprot.org/uniprotkb/search"
         "Search UniProt protein database by gene name, protein name, or keyword. "
         "Returns matching protein entries with accession numbers."
     ),
+    agent="bioinfo",
 )
 @cached_tool(ttl=600)
 def search_uniprot(query: str, organism: str = "human", max_results: int = 5) -> dict[str, Any]:
@@ -72,6 +73,7 @@ def search_uniprot(query: str, organism: str = "human", max_results: int = 5) ->
 @bio_tool(
     name="fetch_uniprot_entry",
     description="Fetch detailed information for a UniProt protein by accession number.",
+    agent="bioinfo",
 )
 @cached_tool(ttl=3600)
 def fetch_uniprot_entry(accession: str) -> dict[str, Any]:

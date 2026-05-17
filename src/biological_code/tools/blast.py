@@ -180,6 +180,7 @@ def _parse_blast_json2(data: dict[str, Any]) -> dict[str, Any]:
         "Supports blastn (nucleotide vs nucleotide) and blastp (protein vs protein). "
         "Returns matching sequences with E-values, identity scores, and alignments."
     ),
+    agent="bioinfo",
 )
 def blast_search(
     sequence: str,
@@ -252,6 +253,7 @@ def blast_search(
         "Quick BLAST search that returns only top hits with key stats. "
         "Faster than full blast_search for quick identification."
     ),
+    agent="bioinfo",
 )
 def quick_blast(
     sequence: str,

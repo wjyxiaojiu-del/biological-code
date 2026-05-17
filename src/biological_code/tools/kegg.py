@@ -19,6 +19,7 @@ KEGG_BASE = "https://rest.kegg.jp"
         "Search KEGG pathway database for biological pathways. "
         "Returns pathway IDs, names, and associated organisms."
     ),
+    agent="bioinfo",
 )
 @cached_tool(ttl=600)
 def search_kegg_pathway(query: str, organism: str = "hsa") -> dict[str, Any]:
@@ -68,6 +69,7 @@ def search_kegg_pathway(query: str, organism: str = "hsa") -> dict[str, Any]:
 @bio_tool(
     name="get_kegg_pathway_info",
     description="Get detailed information about a specific KEGG pathway by its ID.",
+    agent="bioinfo",
 )
 @cached_tool(ttl=3600)
 def get_kegg_pathway_info(pathway_id: str) -> dict[str, Any]:
@@ -133,6 +135,7 @@ def get_kegg_pathway_info(pathway_id: str) -> dict[str, Any]:
 @bio_tool(
     name="search_kegg_gene",
     description="Search KEGG for genes by name, symbol, or accession number.",
+    agent="bioinfo",
 )
 @cached_tool(ttl=600)
 def search_kegg_gene(query: str, organism: str = "hsa") -> dict[str, Any]:
@@ -180,6 +183,7 @@ def search_kegg_gene(query: str, organism: str = "hsa") -> dict[str, Any]:
 @bio_tool(
     name="get_kegg_compound",
     description="Get information about a KEGG compound (metabolite, drug, etc.).",
+    agent="bioinfo",
 )
 @cached_tool(ttl=3600)
 def get_kegg_compound(compound_id: str) -> dict[str, Any]:

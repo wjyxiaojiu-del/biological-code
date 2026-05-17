@@ -1,10 +1,12 @@
 """Local embedding model using PubMedBERT (CPU-friendly)."""
 
 from pathlib import Path
-
-from sentence_transformers import SentenceTransformer
+from typing import TYPE_CHECKING
 
 from biological_code.config import get_settings
+
+if TYPE_CHECKING:
+    from sentence_transformers import SentenceTransformer
 
 DEFAULT_EMBED_MODEL = "microsoft/BiomedNLP-PubMedBERT-base-uncased-abstract"
 
@@ -17,17 +19,18 @@ class PubMedBERTEmbedder:
     """
 
     _instance: "PubMedBERTEmbedder | None" = None
-    _model: SentenceTransformer | None = None
+    _model: "SentenceTransformer | None" = None
 
     def __new__(cls) -> "PubMedBERTEmbedder":
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
 
-    def _load_model(self) -> SentenceTransformer:
+    def _load_model(self) -> "SentenceTransformer":
         """Lazy-load the embedding model."""
         if self._model is None:
-            # Optional: use local cache path
+            from sentence_transformers import SentenceTransformer
+
             settings = get_settings()
             cache_dir = Path(settings.data_dir / "models")
             cache_dir.mkdir(parents=True, exist_ok=True)

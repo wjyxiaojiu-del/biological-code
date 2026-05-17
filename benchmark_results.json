@@ -1,0 +1,257 @@
+{
+  "metrics": {
+    "total_cases": 20,
+    "intent_accuracy": 0.95,
+    "tool_call_accuracy": 0.55,
+    "task_completion": 0.2,
+    "avg_latency_ms": 19966.4,
+    "per_category": {
+      "literature": {
+        "count": 5,
+        "intent_accuracy": 1.0,
+        "tool_call_accuracy": 0.8,
+        "task_completion": 0.2
+      },
+      "experiment": {
+        "count": 5,
+        "intent_accuracy": 1.0,
+        "tool_call_accuracy": 0.8,
+        "task_completion": 0.2
+      },
+      "bioinfo": {
+        "count": 5,
+        "intent_accuracy": 1.0,
+        "tool_call_accuracy": 0.4,
+        "task_completion": 0.2
+      },
+      "mixed": {
+        "count": 5,
+        "intent_accuracy": 0.8,
+        "tool_call_accuracy": 0.2,
+        "task_completion": 0.2
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "L1",
+      "category": "literature",
+      "query": "帮我找几篇关于 ferroptosis 铁死亡的最新文献",
+      "expected_intent": "literature_review",
+      "actual_intent": "literature_review",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": true,
+      "latency_ms": 128765.0
+    },
+    {
+      "case_id": "L2",
+      "category": "literature",
+      "query": "Summarize recent papers on CRISPR gene therapy in liver cancer",
+      "expected_intent": "literature_review",
+      "actual_intent": "literature_review",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "L3",
+      "category": "literature",
+      "query": "帮我解析这篇PDF论文，提取摘要和方法部分",
+      "expected_intent": "literature_review",
+      "actual_intent": "literature_review",
+      "intent_correct": true,
+      "tool_correct": false,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "L4",
+      "category": "literature",
+      "query": "查找 PMID 38123456 的摘要内容",
+      "expected_intent": "literature_review",
+      "actual_intent": "literature_review",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "L5",
+      "category": "literature",
+      "query": "找5篇关于植物干旱胁迫响应的综述文章，并总结主要研究方向",
+      "expected_intent": "literature_review",
+      "actual_intent": "literature_review",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "E1",
+      "category": "experiment",
+      "query": "帮我设计一个PCR扩增实验，给出引物设计",
+      "expected_intent": "experiment_design",
+      "actual_intent": "experiment_design",
+      "intent_correct": true,
+      "tool_correct": false,
+      "completion": true,
+      "latency_ms": 38016.0
+    },
+    {
+      "case_id": "E2",
+      "category": "experiment",
+      "query": "Design a CRISPR knockout experiment for TP53 in HCT116 cells",
+      "expected_intent": "experiment_design",
+      "actual_intent": "experiment_design",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "E3",
+      "category": "experiment",
+      "query": "帮我计算配制 500mL 的 1x PBS 缓冲液需要多少试剂",
+      "expected_intent": "experiment_design",
+      "actual_intent": "experiment_design",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "E4",
+      "category": "experiment",
+      "query": "设计一个Western Blot实验方案，检测p53蛋白表达",
+      "expected_intent": "experiment_design",
+      "actual_intent": "experiment_design",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "E5",
+      "category": "experiment",
+      "query": "我要做细胞转染实验，请列出实验步骤和注意事项",
+      "expected_intent": "experiment_design",
+      "actual_intent": "experiment_design",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "B1",
+      "category": "bioinfo",
+      "query": "分析这段DNA序列的ORF：ATGAAATTTGGCCCTATGAAATTTGGCCCT",
+      "expected_intent": "sequence_analysis",
+      "actual_intent": "sequence_analysis",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": true,
+      "latency_ms": 61813.0
+    },
+    {
+      "case_id": "B2",
+      "category": "bioinfo",
+      "query": "Translate this DNA sequence to protein: ATGAAATTTGGCCCT",
+      "expected_intent": "sequence_analysis",
+      "actual_intent": "sequence_analysis",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "B3",
+      "category": "bioinfo",
+      "query": "查找 TP53 蛋白在 UniProt 中的信息",
+      "expected_intent": "sequence_analysis",
+      "actual_intent": "sequence_analysis",
+      "intent_correct": true,
+      "tool_correct": false,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "B4",
+      "category": "bioinfo",
+      "query": "查看 P04637 蛋白的 AlphaFold 预测结构",
+      "expected_intent": "structure_prediction",
+      "actual_intent": "structure_prediction",
+      "intent_correct": true,
+      "tool_correct": false,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "B5",
+      "category": "bioinfo",
+      "query": "搜索 KEGG 中关于细胞凋亡的通路",
+      "expected_intent": "pathway_analysis",
+      "actual_intent": "pathway_analysis",
+      "intent_correct": true,
+      "tool_correct": false,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "M1",
+      "category": "mixed",
+      "query": "帮我研究植物干旱胁迫，先找相关文献，再设计一个初步实验方案",
+      "expected_intent": "literature_review",
+      "actual_intent": "experiment_design",
+      "intent_correct": false,
+      "tool_correct": false,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "M2",
+      "category": "mixed",
+      "query": "查找 BRCA1 基因的相关文献，并分析其蛋白序列特征",
+      "expected_intent": "literature_review",
+      "actual_intent": "literature_review",
+      "intent_correct": true,
+      "tool_correct": false,
+      "completion": true,
+      "latency_ms": 170734.0
+    },
+    {
+      "case_id": "M3",
+      "category": "mixed",
+      "query": "ATGCGACTAGCTAGC 这段序列的GC含量是多少？反向互补是什么？",
+      "expected_intent": "sequence_analysis",
+      "actual_intent": "sequence_analysis",
+      "intent_correct": true,
+      "tool_correct": false,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "M4",
+      "category": "mixed",
+      "query": "帮我搜索 ferroptosis 相关的 KEGG 通路",
+      "expected_intent": "pathway_analysis",
+      "actual_intent": "pathway_analysis",
+      "intent_correct": true,
+      "tool_correct": false,
+      "completion": false,
+      "latency_ms": 0
+    },
+    {
+      "case_id": "M5",
+      "category": "mixed",
+      "query": "你好，今天天气怎么样？",
+      "expected_intent": "general",
+      "actual_intent": "general",
+      "intent_correct": true,
+      "tool_correct": true,
+      "completion": false,
+      "latency_ms": 0
+    }
+  ]
+}

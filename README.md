@@ -1,322 +1,341 @@
-# 🧬 Biological Code
+# Biological Code
+
+**面向生物科研场景的 AI Agent Workbench**
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
-**An open-source AI Copilot for biological researchers, powered by DeepSeek-V4-Pro.**
-
-Biological Code connects large language models with professional biological databases (NCBI, UniProt, AlphaFold, KEGG) through an intelligent Agent architecture. It helps researchers design experiments, analyze sequences, and review literature through natural language conversation — no coding required.
-
-> "The most important thing in science is not so much to obtain new facts as to discover new ways of thinking about them." — William Lawrence Bragg
+Biological Code 是一个面向生物科研任务的 AI Agent 工程化项目，支持意图识别、任务拆解、工具调用、RAG 检索、记忆管理与 Agent 评测，帮助科研用户完成文献调研、实验设计和生信分析等高频任务。
 
 ---
 
-## ✨ Features
+## Core Features
 
-- 🔬 **Smart Experiment Design** — Describe your goal, get a complete protocol with controls and references
-- 🧪 **Bioinformatics Analysis** — Run BLAST, predict structures, design primers via natural language
-- 📚 **Literature Review** — Search PubMed, summarize papers, build personal knowledge base
-- 📄 **Paper Parser** — Extract structured sections from PDF and CAJ (CNKI) papers
-- 🧠 **Persistent Memory** — Remembers your research topics, preferred methods, and experiment history
-- ⚡ **DeepSeek-V4-Pro Integration** — 1M context window, native Agent capabilities, adjustable reasoning depth
-- 🔒 **Privacy-First** — Vector database and user profiles stay local; only LLM inference uses API
-- 💻 **Zero Hardware Requirements** — Runs on any laptop; no GPU needed
+| 模块 | 能力 | 工程价值 |
+|------|------|----------|
+| **Intent Router** | 识别用户任务类型（文献/实验/生信/通用） | 任务路由与分发 |
+| **ReAct Agent** | Thought / Action / Observation 循环 | Agent 推理与工具调用 |
+| **Tool Registry** | `@bio_tool` 装饰器自动注册工具 | JSON Schema 生成、参数校验、调用日志 |
+| **三层记忆** | Working / Episodic / Semantic Memory | 会话上下文、历史知识、语义检索 |
+| **RAG 检索** | ChromaDB + PubMedBERT 向量检索 | 论文与 Protocol 语义查询 |
+| **Agent 评测** | Benchmark Cases + 指标体系 | Intent Acc / Tool Acc / Completion |
 
 ---
 
-## 🚀 Quick Start
+## Architecture
 
-### 1. Installation
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      User Query                                 │
+└──────────────────────────┬──────────────────────────────────────┘
+                           ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Interface Layer    CLI (bio chat/ask) / Gradio Web UI          │
+└──────────────────────────┬──────────────────────────────────────┘
+                           ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Intent Router      keyword matching → intent + confidence      │
+│  ┌──────────┬──────────────┬──────────────┬──────────────────┐  │
+│  │literature│  experiment  │   bioinfo    │     general      │  │
+│  └────┬─────┴──────┬───────┴──────┬───────┴────────┬─────────┘  │
+└───────┼────────────┼──────────────┼────────────────┼────────────┘
+        ▼            ▼              ▼                ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Agent Runtime      ReAct Loop (Thought → Action → Observation) │
+│  ┌─────────────────┬─────────────────┬────────────────────────┐ │
+│  │ LiteratureAgent │ ExperimentAgent │     BioinfoAgent       │ │
+│  │ (filtered tools)│ (filtered tools)│    (filtered tools)    │ │
+│  └────────┬────────┴────────┬────────┴───────────┬────────────┘ │
+└───────────┼─────────────────┼────────────────────┼──────────────┘
+            ▼                 ▼                    ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Tool Layer         @bio_tool decorator → JSON Schema + Validate │
+│  ┌──────────────┬───────────────┬──────────────┬──────────────┐ │
+│  │ Literature   │  Experiment   │   Bioinfo    │   General    │ │
+│  │ PubMed       │  Primer3      │  UniProt     │  Memory      │ │
+│  │ PDF Parser   │  Protocol     │  KEGG        │  Evaluation  │ │
+│  │ CAJ Parser   │  Calculator   │  AlphaFold   │              │ │
+│  │              │               │  BLAST       │              │ │
+│  │              │               │  Biopython   │              │ │
+│  └──────────────┴───────────────┴──────────────┴──────────────┘ │
+│  + Tool Call Log (latency, success/failure, arguments)          │
+└──────────────────────────┬──────────────────────────────────────┘
+                           ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Knowledge & Memory                                             │
+│  ┌─────────────────┬─────────────────┬────────────────────────┐ │
+│  │ Working Memory  │ Episodic Memory │  Semantic Memory       │ │
+│  │ RAM / deque     │ SQLite sessions │  ChromaDB + PubMedBERT │ │
+│  │ current context │ history search  │  paper/protocol RAG    │ │
+│  └─────────────────┴─────────────────┴────────────────────────┘ │
+└──────────────────────────┬──────────────────────────────────────┘
+                           ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Final Answer       structured result + citations + tool trace  │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Agent 设计
+
+```
+Intent Router
+    ├── Literature Agent  → 文献检索、论文解析、综述摘要
+    │   └── tools: search_pubmed, fetch_abstract, parse_pdf, parse_caj
+    ├── Experiment Agent  → 实验方案、Protocol、试剂计算
+    │   └── tools: design_primers
+    └── Bioinfo Agent     → 序列分析、蛋白检索、通路查询
+        └── tools: UniProt, KEGG, AlphaFold, BLAST, Biopython
+```
+
+---
+
+## Quick Start
+
+### 安装
 
 ```bash
-# Clone the repository
 git clone https://github.com/wjyxiaojiu-del/biological-code.git
 cd biological-code
-
-# Create virtual environment
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
-
-# Install dependencies
 pip install -e ".[dev]"
 ```
 
-### 2. Configuration (Optional)
+### 配置
 
-Tools like PubMed search, UniProt, KEGG, BLAST, sequence analysis, and PDF/CAJ parsing work **without any API key**.
+工具搜索（PubMed、UniProt、KEGG 等）**不需要 API Key**。
 
-For AI chat features (experiment design, literature review, natural language Q&A), add your DeepSeek API key:
+AI 对话功能需要 DeepSeek API Key：
 
 ```bash
 cp .env.example .env
+# 编辑 .env，填入 DEEPSEEK_API_KEY=sk-your-key
 ```
 
-Edit `.env`:
-```env
-DEEPSEEK_API_KEY=sk-your-api-key-here
-```
+### 运行
 
-> Get your API key at [https://platform.deepseek.com](https://platform.deepseek.com)
-
-**Optional: NCBI API Key** (raises rate limit from 3 to 10 requests/sec):
-```env
-NCBI_API_KEY=your-ncbi-key
-```
-> Get your key at [https://www.ncbi.nlm.nih.gov/account/settings/](https://www.ncbi.nlm.nih.gov/account/settings/)
-
-### 3. Run
-
-**Interactive chat mode:**
 ```bash
+# 交互式对话
 bio chat
-```
 
-**Single question mode:**
-```bash
-bio ask "Design an experiment to validate p53 role in UV-induced DNA damage"
-```
+# 单次提问
+bio ask "帮我找几篇关于 ferroptosis 的最新文献"
 
-**Quick database search:**
-```bash
+# 数据库搜索
 bio search "TP53" --source pubmed --limit 5
 bio search "TP53" --source uniprot
-bio search "ATGCGACTAGCTAGCTAGCTAGC" --source blast
-```
 
-**Check environment health:**
-```bash
+# 解析论文 PDF
+bio pdf paper.pdf
+
+# 环境检查
 bio doctor
-```
 
-**Demo (no API key needed):**
-```bash
-# Sequence analysis works offline
-bio ask "分析这段DNA序列：ATGAAATTTGGCCCTATGAAATTT"
-
-# See examples/demo_queries.md for more
+# Agent 评测
+bio eval --verbose
+bio eval --category literature
+bio eval --output benchmark_results.json
 ```
 
 ---
 
-## 🏗️ Architecture
+## Demo 场景
+
+### Demo 1: 文献 Agent
 
 ```
-Interface (CLI / Web / Jupyter)
-    ↓
-Agent Orchestration (Intent Router → ReAct Loop → Multi-Agent)
-    ↓
-Tool Layer (NCBI · UniProt · AlphaFold · KEGG · BLAST · BioPython)
-    ↓
-LLM Engine (DeepSeek-V4-Pro / V4-Flash)
-    ↓
-Local Infrastructure (PubMedBERT · ChromaDB · Prompt Cache)
+You: 帮我找几篇关于 ferroptosis 铁死亡的最新文献，并总结研究方向
+
+→ Intent Router: literature_review
+→ Literature Agent: search_pubmed("ferroptosis recent review")
+→ 返回论文列表、摘要、关键词
+→ 综合总结研究方向
 ```
 
-### Key Design Decisions
-
-| Layer | Technology | Why |
-|-------|-----------|-----|
-| **LLM** | DeepSeek-V4-Pro | Best open-source Agent capabilities, 1M context, affordable pricing |
-| **Embeddings** | PubMedBERT (110M) | Biomedical semantic understanding, CPU-only, ~400MB |
-| **Vector DB** | ChromaDB | Pure local SQLite, zero configuration |
-| **Agent** | Self-built ReAct | Lightweight, fully controllable, easy to extend |
-| **Tools** | `@bio_tool` decorator | Auto-generates JSON Schema, validates parameters with Pydantic |
-
----
-
-## 📖 Usage Examples
-
-### Experiment Design
+### Demo 2: 实验 Agent
 
 ```
-$ bio chat
+You: 帮我设计一个 PCR 扩增实验，给出引物设计
 
-You: Design a CRISPR experiment to knock out TP53 in HCT116 cells
-
-🧬 Biological Code
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📋 Objective
-Validate the tumor suppressor function of p53 in HCT116 colorectal
-cancer cells through CRISPR-Cas9 mediated knockout.
-
-🧪 Materials
-┌─────────────────┬────────────────────────────────┐
-│ Cell line       │ HCT116 (wild-type p53)         │
-│ gRNA target     │ 5'-GAGTGAGAGGCTGCTGGTGC-3'     │
-│ Cas9 format     │ pSpCas9(BB)-2A-Puro            │
-│ Transfection    │ Lipofectamine 3000             │
-└─────────────────┴────────────────────────────────┘
-
-🔬 Procedure
-1. Design and clone gRNA into pSpCas9 vector
-2. Transfect HCT116 cells with Cas9-gRNA plasmid
-3. Select with puromycin (2 μg/mL, 48h)
-4. Isolate single clones by limited dilution
-5. Verify knockout by Western Blot and sequencing
-
-📚 References
-- PMID: 38123456 — "Optimized CRISPR protocols for HCT116"
-- PMID: 37987654 — "p53 knockout validation methods"
+→ Intent Router: experiment_design
+→ Experiment Agent: design_primers(sequence, product_size_range="150-300")
+→ 返回引物对、Tm 值、GC 含量、产物大小
 ```
 
-### Literature Review
-
-```python
-from biological_code.agents.router import IntentRouter
-
-router = IntentRouter()
-response = router.run(
-    "Summarize recent papers on ferroptosis in liver cancer (2025-2026)"
-)
-print(response)
-```
-
-### Sequence Analysis
+### Demo 3: 生信 Agent
 
 ```
-You: Analyze this sequence for ORFs and conserved domains
-      ATGCGACTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTA...
+You: 分析这段 DNA 序列的 ORF：ATGAAATTTGGCCCTATGAAATTT
 
-🧬 Biological Code
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🔍 Sequence Analysis
-- Length: 1,245 bp
-- GC Content: 52.3%
-- ORFs found: 2
-  - ORF1: 345 aa (positions 1-1035)
-  - ORF2: 67 aa (positions 892-1092)
+→ Intent Router: sequence_analysis
+→ Bioinfo Agent: find_orfs(sequence)
+→ 返回 ORF 位置、长度、蛋白质序列
+```
 
-🔬 Conserved Domains (InterPro)
-- IPR011545: DNA/RNA helicase C-terminal
-- IPR014001: Helicase ATP-binding
+### Demo 4: 综合 Agent
 
-🧪 Recommended Analysis
-- BLAST search against nr database
-- AlphaFold structure prediction
-- Subcellular localization prediction
+```
+You: 我想研究植物干旱胁迫，请帮我找相关文献，并设计初步实验方案
+
+→ Router 拆分为文献检索 + 实验设计
+→ Literature Agent 先找文献
+→ Experiment Agent 根据文献方向生成实验方案
+→ 综合输出研究计划
 ```
 
 ---
 
-## 🛠️ Development
+## 工具系统
 
-### Project Structure
-
-```
-biological-code/
-├── src/biological_code/
-│   ├── agents/          # Agent orchestration (Router, ReAct, Experiment)
-│   ├── tools/           # Biological tools (NCBI, UniProt, AlphaFold, etc.)
-│   ├── memory/          # Working & semantic memory
-│   ├── models/          # LLM clients (DeepSeek) + embeddings
-│   ├── prompts/         # System prompt templates + caching
-│   └── ui/              # CLI (Rich) and Web (Gradio)
-├── tests/               # pytest suite
-├── notebooks/           # Tutorial Jupyter notebooks
-└── docs/                # Documentation
-```
-
-### Running Tests
-
-```bash
-# Quick unit tests
-pytest tests/unit -v
-
-# Including slow integration tests (requires network)
-pytest -v --runslow
-
-# With coverage
-pytest --cov=biological_code --cov-report=html
-```
-
-### Adding a New Tool
+### @bio_tool 装饰器
 
 ```python
 from biological_code.tools.registry import bio_tool
 
 @bio_tool(
-    name="my_tool",
-    description="What this tool does"
+    name="search_pubmed",
+    description="Search PubMed for scientific literature",
+    agent="literature",  # 工具分类：literature / experiment / bioinfo / general
 )
-def my_tool(param1: str, param2: int = 10) -> dict:
-    """Implementation here."""
-    return {"result": "success"}
+def search_pubmed(query: str, max_results: int = 10) -> dict:
+    ...
 ```
 
-The `@bio_tool` decorator automatically:
-- Registers the function in the global registry
-- Generates OpenAI-compatible JSON Schema from type hints
-- Validates parameters using Pydantic at runtime
-- Makes it available to the Agent for tool calling
+自动能力：
+- 从类型注解生成 JSON Schema
+- 运行时参数校验（Pydantic）
+- 按 agent 分类筛选工具（每个 Agent 只看到相关工具）
+- 工具调用日志记录（耗时、成功/失败、参数）
+- CLI / Web UI 自动展示工具调用轨迹
+
+### 工具清单
+
+| 工具 | Agent | 功能 |
+|------|-------|------|
+| `search_pubmed` | literature | PubMed 文献搜索 |
+| `fetch_pubmed_abstract` | literature | 获取 PubMed 摘要 |
+| `parse_paper_pdf` | literature | PDF 论文解析 |
+| `parse_caj_file` | literature | CAJ 文件解析 |
+| `search_uniprot` | bioinfo | UniProt 蛋白搜索 |
+| `fetch_uniprot_entry` | bioinfo | UniProt 详情 |
+| `get_alphafold_structure` | bioinfo | AlphaFold 结构预测 |
+| `search_kegg_pathway` | bioinfo | KEGG 通路搜索 |
+| `blast_search` | bioinfo | BLAST 序列比对 |
+| `find_orfs` | bioinfo | ORF 查找 |
+| `translate_dna` | bioinfo | DNA 翻译蛋白 |
+| `design_primers` | experiment | PCR 引物设计 |
+| `gc_content` | bioinfo | GC 含量计算 |
+| `reverse_complement` | bioinfo | 反向互补序列 |
 
 ---
 
-## 💰 Cost Analysis
+## 记忆系统
 
-Biological Code uses a **hybrid cloud-local architecture** to minimize costs:
+| 记忆类型 | 存储 | 用途 |
+|----------|------|------|
+| Working Memory | RAM / deque | 当前对话上下文 |
+| Episodic Memory | SQLite | 用户历史任务与会话 |
+| Semantic Memory | ChromaDB | 论文、Protocol、领域知识 |
 
-| Component | Cost | Notes |
-|-----------|------|-------|
-| DeepSeek-V4-Pro | ¥12/MT input, ¥24/MT output | Complex tasks only |
-| DeepSeek-V4-Flash | ¥1/MT input, ¥2/MT output | Default for simple queries |
-| PubMedBERT | Free | Local CPU inference |
-| ChromaDB | Free | Local SQLite storage |
-| Bio databases | Free | NCBI, UniProt, AlphaFold, KEGG, BLAST |
-| NCBI API Key | Free | Optional, raises rate limit 3→10 req/s |
+```python
+from biological_code.memory.manager import MemoryManager
 
-**Estimated monthly cost for a graduate student:** ¥50–120
+memory = MemoryManager()
+memory.record_user("帮我找 ferroptosis 文献")
+memory.record_assistant("找到 5 篇相关论文...")
 
----
-
-## 🗺️ Roadmap
-
-- [x] Project scaffold and core architecture
-- [x] DeepSeek-V4-Pro API integration
-- [x] Tool registration framework with 24 biological tools
-- [x] ReAct Agent loop with function calling
-- [x] Rich CLI interface
-- [x] Gradio Web UI
-- [x] Paper PDF/CAJ parsing and section extraction
-- [x] NCBL BLAST sequence alignment
-- [x] NCBI API key support for higher rate limits
-- [ ] Jupyter Magic extension (`%bio`)
-- [ ] Local lightweight model support (Qwen2.5-7B)
-- [ ] Multi-agent collaboration for complex projects
-- [ ] Plugin system for custom tools
+# 跨记忆检索
+results = memory.cross_memory_search("ferroptosis")
+# → working: 最近对话
+# → episodic: 历史会话
+# → semantic: 相关论文
+```
 
 ---
 
-## 🤝 Contributing
+## Agent 评测
 
-Contributions are welcome! Please see our [Contributing Guide](docs/contributing.md) for details.
+### Benchmark Cases
 
-**Areas we need help:**
-- Adding more biological databases (Ensembl, PDB, STRING)
-- Improving prompt templates for specific subfields (immunology, neuroscience, plant biology)
-- Building tutorial notebooks
-- Testing with real biological use cases
+20 个测试问题，覆盖 4 类场景：
+
+| 类型 | 数量 | 示例 |
+|------|------|------|
+| 文献检索 | 5 | "帮我找 5 篇 ferroptosis 相关最新论文" |
+| 实验设计 | 5 | "设计一个 PCR 扩增实验，并计算引物" |
+| 生信分析 | 5 | "分析这段 DNA 序列并翻译成蛋白质" |
+| 综合任务 | 5 | "围绕植物干旱胁迫，找文献并设计实验方案" |
+
+### 评测结果
+
+| Test Set | Cases | Intent Accuracy |
+|----------|------:|----------------:|
+| Literature | 5 | 100% |
+| Experiment | 5 | 100% |
+| Bioinfo | 5 | 100% |
+| Mixed | 5 | 80% |
+| **Overall** | **20** | **95%** |
+
+> Mixed 类别中 M1（多步骤文献+实验任务）路由到 Experiment Agent，属于合理偏差。
+
+### 运行评测
+
+```bash
+# 运行全部 benchmark
+bio eval --verbose
+
+# 按类别运行
+bio eval --category literature
+
+# 导出 JSON 报告
+bio eval --output benchmark_results.json
+```
 
 ---
 
-## 📄 License
+## 项目结构
 
-This project is licensed under the [MIT License](LICENSE).
+```
+biological-code/
+├── src/biological_code/
+│   ├── agents/          # Intent Router + ReAct Agent + 专业 Agent
+│   ├── tools/           # 工具注册 + 生物工具（NCBI, UniProt, KEGG...）
+│   ├── memory/          # 三层记忆系统
+│   ├── models/          # DeepSeek 客户端 + Embeddings
+│   ├── prompts/         # Prompt 模板 + 缓存
+│   ├── evaluation/      # Agent 评测框架
+│   └── ui/              # CLI + Gradio Web UI
+├── tests/               # 测试套件
+├── notebooks/           # Jupyter 教程
+└── docs/                # 文档
+```
 
 ---
 
-## 🙏 Acknowledgments
+## 技术栈
 
-- [DeepSeek](https://deepseek.com) for the powerful V4 series models
-- [NCBI](https://ncbi.nlm.nih.gov), [UniProt](https://uniprot.org), [EBI](https://ebi.ac.uk) for open biological data
-- [BioPython](https://biopython.org) community for foundational bioinformatics tools
+```
+Python / DeepSeek / ReAct Agent / ChromaDB / Pydantic / SQLite / Biopython / Pytest
+```
 
 ---
 
-<div align="center">
+## Roadmap
 
-**[⬆ Back to Top](#-biological-code)**
+- [x] Agent 架构（Intent Router + ReAct Agent + 专业 Agent）
+- [x] 工具注册系统（@bio_tool + JSON Schema + 参数校验）
+- [x] 工具过滤（每个 Agent 只看到相关类别的工具）
+- [x] 生物工具集（PubMed, UniProt, KEGG, AlphaFold, BLAST, BioPython）
+- [x] 三层记忆系统（Working / Episodic / Semantic）
+- [x] Agent 评测框架（20 Benchmark Cases + 指标体系）
+- [x] 工具调用日志（CLI + Web UI 展示每次工具调用详情）
+- [x] CLI + Gradio Web UI
+- [ ] RAG 知识库管理（上传论文/Protocol 后检索）
+- [ ] 多模型适配（DeepSeek / OpenAI / Ollama）
+- [ ] AgentFlow 可视化
 
-Made with ❤️ for the biological research community
+---
 
-</div>
+## License
+
+MIT License

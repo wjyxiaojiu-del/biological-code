@@ -16,6 +16,7 @@ ALPHAFOLD_API = "https://alphafold.ebi.ac.uk/api/prediction"
         "Retrieve AlphaFold predicted protein structure information from EBI. "
         "Returns pLDDT confidence scores and PDB file URL."
     ),
+    agent="bioinfo",
 )
 @cached_tool(ttl=3600)
 def get_alphafold_structure(uniprot_id: str) -> dict[str, Any]:
@@ -74,6 +75,7 @@ def _plddt_to_category(plddt: float) -> str:
 @bio_tool(
     name="search_alphafold",
     description="Search AlphaFold database by UniProt accession or protein name.",
+    agent="bioinfo",
 )
 @cached_tool(ttl=600)
 def search_alphafold(query: str) -> dict[str, Any]:

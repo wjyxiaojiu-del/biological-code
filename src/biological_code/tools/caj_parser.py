@@ -176,6 +176,7 @@ def _convert_with_caj2pdf(caj_path: str, output_dir: str) -> str | None:
         "Parse a CAJ file from CNKI (中国知网) and extract structured content. "
         "Supports CAJ and KDH formats. Returns title, abstract, body text, and references."
     ),
+    agent="literature",
 )
 def parse_caj_file(file_path: str, max_chars: int = 50000) -> dict[str, Any]:
     """Parse a CAJ file and extract its content.
@@ -300,6 +301,7 @@ def parse_caj_file(file_path: str, max_chars: int = 50000) -> dict[str, Any]:
 @bio_tool(
     name="caj_to_pdf",
     description="Convert a CAJ file to PDF format for better compatibility.",
+    agent="literature",
 )
 def caj_to_pdf(caj_path: str, output_path: str = "") -> dict[str, Any]:
     """Convert CAJ to PDF.

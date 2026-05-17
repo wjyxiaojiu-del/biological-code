@@ -352,6 +352,7 @@ def _clean_extracted_text(text: str) -> str:
         "DOI, PMID, keywords, abstract, methods, results, conclusion, and structured references. "
         "Supports both English and Chinese academic papers."
     ),
+    agent="literature",
 )
 def parse_paper_pdf(pdf_path: str, max_pages: int = 50) -> dict[str, Any]:
     """Parse a PDF paper into structured sections.
@@ -413,6 +414,7 @@ def parse_paper_pdf(pdf_path: str, max_pages: int = 50) -> dict[str, Any]:
 @bio_tool(
     name="extract_pdf_text",
     description="Extract raw text from a PDF file (for further analysis).",
+    agent="literature",
 )
 def extract_pdf_text(pdf_path: str, max_pages: int = 50) -> dict[str, Any]:
     """Extract raw text from a PDF.
@@ -442,6 +444,7 @@ def extract_pdf_text(pdf_path: str, max_pages: int = 50) -> dict[str, Any]:
 @bio_tool(
     name="summarize_paper_pdf",
     description="Parse a scientific paper PDF and prepare it for AI summarization.",
+    agent="literature",
 )
 def summarize_paper_pdf(pdf_path: str, max_pages: int = 20) -> dict[str, Any]:
     """Parse a PDF and prepare structured content for LLM summarization.

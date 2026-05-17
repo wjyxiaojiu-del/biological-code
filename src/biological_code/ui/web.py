@@ -1,4 +1,4 @@
-"""Gradio Web UI for Biological Code."""
+"""Gradio Web UI for Biological Code — Professional Edition."""
 
 import os
 from typing import Generator
@@ -7,6 +7,7 @@ import gradio as gr
 
 from biological_code.agents.router import IntentRouter
 from biological_code.memory.manager import MemoryManager
+from biological_code.tools.registry import get_call_log
 from biological_code.tools.ncbi import search_pubmed, fetch_pubmed_abstract
 from biological_code.tools.uniprot import search_uniprot
 from biological_code.tools.alphafold import get_alphafold_structure
@@ -36,6 +37,29 @@ def get_memory() -> MemoryManager:
     return memory_manager
 
 
+def _format_tool_log() -> str:
+    """Format tool call log as markdown for display in chat."""
+    call_log = get_call_log()
+    records = call_log.to_dicts()
+    if not records:
+        return ""
+
+    lines = ["\n\n---\n### Tool Call Log\n"]
+    lines.append("| # | Tool | Status | Latency |")
+    lines.append("|---|------|--------|--------|")
+    for i, r in enumerate(records, 1):
+        status = "OK" if r["success"] else "FAIL"
+        lines.append(f"| {i} | `{r['tool']}` | {status} | {r['latency_ms']:.0f}ms |")
+
+    summary = call_log.summary()
+    lines.append(
+        f"\n*{summary['total_calls']} calls, "
+        f"{summary['success_count']} succeeded, "
+        f"avg {summary['avg_latency_ms']:.0f}ms*"
+    )
+    return "\n".join(lines)
+
+
 def chat_respond(message: str, history: list[list[str]]) -> Generator[str, None, None]:
     """Handle chat message with memory context."""
     if not message.strip():
@@ -53,6 +77,10 @@ def chat_respond(message: str, history: list[list[str]]) -> Generator[str, None,
 
         mem.record_assistant(response)
         mem.auto_summarize_if_needed()
+
+        tool_log = _format_tool_log()
+        if tool_log:
+            response = response + tool_log
 
         yield response
     except Exception as e:
@@ -195,7 +223,7 @@ def analyze_sequence(sequence: str) -> str:
     try:
         result = parse_fasta(sequence)
         md = "### Sequence Statistics\n\n"
-        md += f"| Property | Value |\n|:---|:---|\n"
+        md += "| Property | Value |\n|:---|:---|\n"
         md += f"| Header | {result.get('header', 'unnamed')} |\n"
         md += f"| Length | **{result.get('length', 0)}** bp |\n"
         md += f"| GC Content | **{result.get('gc_content', 0)}%** |\n"
@@ -228,19 +256,20 @@ def run_blast(sequence: str, program: str, database: str, max_hits: int) -> str:
         md = f"### BLAST Results\n\n"
         md += f"| Query | Program | Database | Hits |\n"
         md += f"|:---|:---|:---|:---|\n"
-        md += f"| `{result.get('query_id', '')}` | {result.get('program', '')} "
-        md += f"| {result.get('database', '')} | {result.get('hits_found', 0)} |\n\n"
+        md += (
+            f"| `{result.get('query_id', '')}` | {result.get('program', '')} "
+            f"| {result.get('database', '')} | {result.get('hits_found', 0)} |\n\n"
+        )
 
-        md += "| # | Accession | Title | E-value | Identity | Alignment |\n"
-        md += "|:---|:---|:---|:---|:---|:---|\n"
+        md += "| # | Accession | Title | E-value | Identity |\n"
+        md += "|:---|:---|:---|:---|:---|\n"
         for i, h in enumerate(hits[:15], 1):
-            title_short = h.get('title', 'N/A')[:80]
+            title_short = h.get("title", "N/A")[:80]
             md += (
                 f"| {i} | `{h.get('accession', 'N/A')}` "
                 f"| {title_short} "
                 f"| {h.get('evalue', 'N/A')} "
-                f"| {h.get('identity', 0)}% "
-                f"| {h.get('alignment_length', 0)} bp |\n"
+                f"| {h.get('identity', 0)}% |\n"
             )
         return md
 
@@ -286,8 +315,10 @@ def parse_uploaded_paper(file_path) -> str:
     if result.get("keywords"):
         md += f"**Keywords:** {', '.join(result['keywords'])}\n\n"
 
-    md += f"**Pages:** {result.get('page_count', 0)} | "
-    md += f"**Sections:** {', '.join(result.get('sections_found', []))}\n\n---\n\n"
+    md += (
+        f"**Pages:** {result.get('page_count', 0)} | "
+        f"**Sections:** {', '.join(result.get('sections_found', []))}\n\n---\n\n"
+    )
 
     for section, title in [
         ("abstract", "Abstract"),
@@ -314,276 +345,245 @@ def parse_uploaded_paper(file_path) -> str:
     return md
 
 
-# ── Custom CSS ──
+# ═══════════════════════════════════════════════════════════════════════════════
+#  CUSTOM CSS — Injected via <style> tag (Gradio 6.x Shadow DOM workaround)
+# ═══════════════════════════════════════════════════════════════════════════════
 
 CUSTOM_CSS = """
-/* ── Global ── */
+/* ══ Global ══ */
 .gradio-container {
-    max-width: 1200px !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+    max-width: 1400px !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif !important;
+    background: #f8fafc !important;
+    padding: 12px !important;
 }
 
-/* ── Header ── */
-.main-header {
-    text-align: center;
-    padding: 28px 20px 20px;
-    margin-bottom: 8px;
-    background: linear-gradient(135deg, #0e7490 0%, #06b6d4 40%, #22d3ee 70%, #a5f3fc 100%);
-    border-radius: 16px;
-    color: white;
+/* ══ Animated Gradient Header ══ */
+.bc-header {
     position: relative;
+    text-align: center;
+    padding: 44px 28px 36px;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #0c4a6e 0%, #075985 25%, #0e7490 50%, #0891b2 75%, #22d3ee 100%);
+    background-size: 400% 400%;
+    border-radius: 20px;
+    color: white;
     overflow: hidden;
+    animation: gradientShift 12s ease infinite;
+    box-shadow: 0 8px 32px rgba(8, 145, 178, 0.25);
 }
-.main-header::before {
+@keyframes gradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+.bc-header::before {
     content: '';
     position: absolute;
-    top: -50%; left: -50%;
-    width: 200%; height: 200%;
-    background: radial-gradient(circle at 30% 50%, rgba(255,255,255,0.08) 0%, transparent 50%);
+    inset: 0;
+    background: radial-gradient(circle at 20% 80%, rgba(34, 211, 238, 0.15) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.08) 0%, transparent 40%);
     pointer-events: none;
 }
-.main-header h1 {
-    font-size: 2.2em;
-    font-weight: 800;
-    margin: 0;
-    letter-spacing: -0.5px;
-    text-shadow: 0 2px 8px rgba(0,0,0,0.15);
-}
-.main-header .subtitle {
-    font-size: 1.05em;
-    opacity: 0.92;
-    margin-top: 6px;
-    font-weight: 400;
-}
-.main-header .tagline {
-    font-size: 0.82em;
-    opacity: 0.72;
-    margin-top: 10px;
-    font-style: italic;
-}
-.header-badges {
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    margin-top: 14px;
-    flex-wrap: wrap;
-}
-.header-badges span {
-    background: rgba(255,255,255,0.18);
-    backdrop-filter: blur(8px);
-    padding: 4px 14px;
-    border-radius: 20px;
-    font-size: 0.78em;
-    font-weight: 500;
-    border: 1px solid rgba(255,255,255,0.2);
-}
-
-/* ── Tabs ── */
-.tabs > .tab-nav {
-    border-bottom: 2px solid #e2e8f0 !important;
-    gap: 2px !important;
-}
-.tabs > .tab-nav > button {
-    border-radius: 10px 10px 0 0 !important;
-    padding: 10px 20px !important;
-    font-weight: 600 !important;
-    font-size: 0.92em !important;
-    border: none !important;
-    transition: all 0.2s ease !important;
-    color: #64748b !important;
-}
-.tabs > .tab-nav > button.selected {
-    background: linear-gradient(135deg, #0e7490, #06b6d4) !important;
+.bc-header-content { position: relative; z-index: 1; }
+.bc-header h1 {
+    font-size: 2.6em; font-weight: 800; margin: 0;
+    letter-spacing: -1px;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.2);
     color: white !important;
-    box-shadow: 0 -2px 10px rgba(6,182,212,0.25) !important;
 }
-.tabs > .tab-nav > button:hover:not(.selected) {
-    background: #f0fdfa !important;
-    color: #0e7490 !important;
+.bc-header .subtitle {
+    font-size: 1.15em; opacity: 0.88; margin-top: 8px;
+    font-weight: 400; letter-spacing: 0.3px;
+    color: white !important;
 }
-
-/* ── Cards ── */
-.tool-card {
-    background: white;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 20px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-    transition: box-shadow 0.2s ease;
+.bc-header .tagline {
+    font-size: 0.85em; opacity: 0.65; margin-top: 12px;
+    font-style: italic; max-width: 600px;
+    margin-left: auto; margin-right: auto; line-height: 1.5;
+    color: rgba(255,255,255,0.85) !important;
 }
-.tool-card:hover {
-    box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+.bc-badges {
+    display: flex; justify-content: center; gap: 10px;
+    margin-top: 18px; flex-wrap: wrap;
 }
-.card-title {
-    font-size: 1.05em;
-    font-weight: 700;
-    color: #0e7490;
-    margin-bottom: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.bc-badges span {
+    background: rgba(255,255,255,0.12);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    padding: 5px 16px; border-radius: 24px;
+    font-size: 0.78em; font-weight: 500;
+    border: 1px solid rgba(255,255,255,0.15);
+    transition: all 0.25s ease;
+    color: white !important;
 }
-
-/* ── Buttons ── */
-.btn-primary {
-    background: linear-gradient(135deg, #0e7490, #06b6d4) !important;
-    border: none !important;
-    font-weight: 600 !important;
-    border-radius: 10px !important;
-    padding: 10px 24px !important;
-    transition: all 0.2s ease !important;
-    box-shadow: 0 2px 8px rgba(6,182,212,0.3) !important;
-}
-.btn-primary:hover {
-    transform: translateY(-1px) !important;
-    box-shadow: 0 4px 16px rgba(6,182,212,0.4) !important;
+.bc-badges span:hover {
+    background: rgba(255,255,255,0.22);
+    transform: translateY(-2px);
 }
 
-/* ── Input fields ── */
-textarea, input[type="text"] {
-    border-radius: 10px !important;
-    border: 1.5px solid #cbd5e1 !important;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+/* ══ Footer ══ */
+.bc-footer {
+    text-align: center; padding: 24px 16px;
+    color: #94a3b8; font-size: 0.82em;
+    margin-top: 32px; border-top: 1px solid #e2e8f0;
+    background: white; border-radius: 16px;
 }
-textarea:focus, input[type="text"]:focus {
-    border-color: #06b6d4 !important;
-    box-shadow: 0 0 0 3px rgba(6,182,212,0.12) !important;
-}
+.bc-footer a { color: #0891b2; text-decoration: none; font-weight: 500; }
+.bc-footer a:hover { color: #0e7490; text-decoration: underline; }
 
-/* ── Markdown output ── */
-.md-output {
-    line-height: 1.7 !important;
-}
+/* ══ Markdown output (rendered in Light DOM) ══ */
+.md-output { line-height: 1.75 !important; font-size: 0.95em !important; }
 .md-output h2 {
-    color: #0e7490 !important;
-    border-bottom: 2px solid #e0f2fe;
-    padding-bottom: 8px;
-    margin-top: 20px !important;
+    color: #0c4a6e !important; border-bottom: 2px solid #e0f2fe;
+    padding-bottom: 10px; margin-top: 24px !important;
+    font-weight: 700 !important; font-size: 1.3em !important;
 }
 .md-output h3 {
-    color: #0f766e !important;
-    margin-top: 16px !important;
+    color: #115e59 !important; margin-top: 20px !important;
+    font-weight: 600 !important; font-size: 1.1em !important;
 }
 .md-output code {
-    background: #f0fdfa !important;
-    color: #0e7490 !important;
-    padding: 2px 6px !important;
-    border-radius: 4px !important;
-    font-size: 0.9em !important;
+    background: #f0fdfa !important; color: #0e7490 !important;
+    padding: 3px 8px !important; border-radius: 6px !important;
+    font-size: 0.88em !important;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace !important;
+    border: 1px solid #ccfbf1 !important;
+}
+.md-output pre code {
+    display: block; padding: 16px !important;
+    overflow-x: auto; border-radius: 10px !important;
 }
 .md-output table {
-    border-radius: 8px;
-    overflow: hidden;
+    border-radius: 10px; overflow: hidden;
+    border-collapse: separate; border-spacing: 0;
+    width: 100%; margin: 16px 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
 }
 .md-output th {
-    background: #f0fdfa !important;
-    color: #0e7490 !important;
-    font-weight: 600 !important;
+    background: #f0fdfa !important; color: #0e7490 !important;
+    font-weight: 600 !important; padding: 10px 14px !important;
+    text-align: left; border-bottom: 2px solid #ccfbf1;
 }
+.md-output td {
+    padding: 10px 14px !important; border-bottom: 1px solid #f1f5f9;
+}
+.md-output tr:last-child td { border-bottom: none; }
+.md-output tr:hover td { background: #f8fafc; }
+.md-output a {
+    color: #0891b2 !important; text-decoration: none !important;
+    border-bottom: 1px solid transparent; transition: border-color 0.2s;
+}
+.md-output a:hover { border-bottom-color: #0891b2; }
+.md-output blockquote {
+    border-left: 4px solid #0891b2 !important; background: #f0f9ff !important;
+    padding: 12px 16px !important; border-radius: 0 8px 8px 0 !important;
+    color: #0c4a6e !important; margin: 12px 0 !important;
+}
+.md-output hr { border: none; border-top: 1px solid #e2e8f0; margin: 20px 0; }
 
-/* ── Chat ── */
-.chatbot {
-    border-radius: 12px !important;
-    border: 1px solid #e2e8f0 !important;
-}
+/* ══ Scrollbar ══ */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-/* ── File upload ── */
-.file-upload {
-    border: 2px dashed #cbd5e1 !important;
-    border-radius: 12px !important;
-    transition: border-color 0.2s ease !important;
-}
-.file-upload:hover {
-    border-color: #06b6d4 !important;
-}
-
-/* ── Footer ── */
-.footer {
-    text-align: center;
-    padding: 16px;
-    color: #94a3b8;
-    font-size: 0.82em;
-    margin-top: 20px;
-    border-top: 1px solid #f1f5f9;
-}
-.footer a {
-    color: #0e7490;
-    text-decoration: none;
-}
-.footer a:hover {
-    text-decoration: underline;
-}
-
-/* ── Responsive ── */
+/* ══ Responsive ══ */
 @media (max-width: 768px) {
-    .main-header h1 { font-size: 1.6em; }
-    .header-badges { gap: 6px; }
-    .header-badges span { font-size: 0.7em; padding: 3px 10px; }
+    .bc-header h1 { font-size: 1.8em; }
+    .bc-header .subtitle { font-size: 1em; }
+    .bc-badges { gap: 6px; }
+    .bc-badges span { font-size: 0.7em; padding: 4px 10px; }
 }
 """
 
 
-def build_ui() -> gr.Blocks:
-    """Build the Gradio interface."""
-    with gr.Blocks(
-        title="Biological Code",
-        theme=gr.themes.Soft(
-            primary_hue="cyan",
-            secondary_hue="teal",
-            neutral_hue="slate",
-            font=gr.themes.GoogleFont("Inter"),
-        ),
-        css=CUSTOM_CSS,
-    ) as demo:
+# ═══════════════════════════════════════════════════════════════════════════════
+#  THEME — Covers Shadow DOM components that CSS cannot reach
+# ═══════════════════════════════════════════════════════════════════════════════
 
-        # ── Header ──
+_THEME = gr.themes.Soft(
+    primary_hue="cyan",
+    secondary_hue="teal",
+    neutral_hue="slate",
+    font=gr.themes.GoogleFont("Inter"),
+)
+
+
+_THEME = gr.themes.Soft(
+    primary_hue="cyan",
+    secondary_hue="teal",
+    neutral_hue="slate",
+    font=gr.themes.GoogleFont("Inter"),
+)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  UI BUILDER
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def build_ui() -> gr.Blocks:
+    """Build the professional Gradio interface."""
+    with gr.Blocks(title="Biological Code", analytics_enabled=False) as demo:
+
+        # ── Inject CSS via HTML (Gradio 6.x Shadow DOM workaround) ──
+        gr.HTML(f"<style>{CUSTOM_CSS}</style>")
+
+        # ── Animated Header ──
         gr.HTML("""
-        <div class="main-header">
-            <h1>Biological Code</h1>
-            <p class="subtitle">AI Copilot for Biological Researchers</p>
-            <p class="tagline">"The most important thing in science is not so much to obtain new facts as to discover new ways of thinking about them."</p>
-            <div class="header-badges">
-                <span>NCBI PubMed</span>
-                <span>UniProt</span>
-                <span>AlphaFold</span>
-                <span>KEGG</span>
-                <span>BLAST</span>
-                <span>BioPython</span>
-                <span>DeepSeek V4</span>
+        <div class="bc-header">
+            <div class="bc-header-content">
+                <h1>Biological Code</h1>
+                <p class="subtitle">AI Copilot for Biological Researchers</p>
+                <p class="tagline">
+                    "The most important thing in science is not so much to obtain new facts
+                    as to discover new ways of thinking about them."
+                </p>
+                <div class="bc-badges">
+                    <span>NCBI PubMed</span>
+                    <span>UniProt</span>
+                    <span>AlphaFold</span>
+                    <span>KEGG</span>
+                    <span>BLAST</span>
+                    <span>BioPython</span>
+                    <span>DeepSeek V4</span>
+                </div>
             </div>
         </div>
         """)
 
-        with gr.Tabs() as tabs:
-            # ── Tab 1: AI Chat ──
+        # ── Tabbed Navigation ──
+        with gr.Tabs():
+
+            # ═══════════════ Tab 1: AI Chat ═══════════════
             with gr.Tab("AI Chat", id="chat"):
                 gr.Markdown(
                     "Ask anything about biology — experiment design, literature review, "
                     "sequence analysis, pathway exploration. The AI remembers your research context.",
                 )
-                chatbot = gr.ChatInterface(
+                gr.ChatInterface(
                     fn=chat_respond,
                     examples=[
-                        "Design a CRISPR experiment to knock out TP53 in HCT116 cells",
+                        "设计一个CRISPR敲除TP53的实验方案",
                         "Summarize recent papers on ferroptosis in liver cancer (2025-2026)",
-                        "What is the structure of BRCA1 protein? Find it on AlphaFold",
-                        "Find KEGG pathways related to apoptosis and explain the key genes",
-                        "Analyze this sequence: ATGAAATTTGGCCCTATGAAATTTGGCCC",
+                        "BRCA1蛋白的AlphaFold结构是怎样的？",
+                        "查找KEGG中与细胞凋亡相关的通路",
+                        "分析序列: ATGAAATTTGGCCCTATGAAATTTGGCCC",
                     ],
                     cache_examples=False,
                 )
 
-            # ── Tab 2: Database Search ──
+            # ═══════════════ Tab 2: Database Search ═══════════════
             with gr.Tab("Database Search", id="search"):
-                gr.Markdown("Search across multiple biological databases from a single interface.")
                 with gr.Row(equal_height=False):
-                    with gr.Column(scale=2, min_width=320):
-                        with gr.Group():
-                            gr.Markdown("#### Search Parameters")
+                    # Left: Parameters Panel
+                    with gr.Column(scale=1, min_width=320):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>🔍</span>Search Parameters</div>")
                             search_query = gr.Textbox(
                                 label="Query",
                                 placeholder="e.g., TP53, CRISPR, apoptosis, ATGCGACTAGC...",
                                 lines=1,
+                                elem_classes=["bc-input"],
                             )
                             search_source = gr.Radio(
                                 choices=["PubMed", "UniProt", "KEGG", "BLAST"],
@@ -595,16 +595,22 @@ def build_ui() -> gr.Blocks:
                                 label="Max Results",
                             )
                             search_btn = gr.Button(
-                                "Search",
+                                "🔍  Search Database",
                                 variant="primary",
-                                elem_classes=["btn-primary"],
+                            )
+                            gr.Markdown(
+                                "*Tip: Find PMIDs at [pubmed.ncbi.nlm.nih.gov](https://pubmed.ncbi.nlm.nih.gov)*",
+                                elem_classes=["md-output"],
                             )
 
-                    with gr.Column(scale=3):
-                        search_results = gr.Markdown(
-                            label="Results",
-                            elem_classes=["md-output"],
-                        )
+                    # Right: Results Panel
+                    with gr.Column(scale=2):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>📋</span>Results</div>")
+                            search_results = gr.Markdown(
+                                label="Results",
+                                elem_classes=["md-output"],
+                            )
 
                 search_btn.click(
                     fn=search_database,
@@ -617,31 +623,31 @@ def build_ui() -> gr.Blocks:
                     outputs=[search_results],
                 )
 
-            # ── Tab 3: Paper Reader ──
+            # ═══════════════ Tab 3: Paper Reader ═══════════════
             with gr.Tab("Paper Reader", id="paper"):
-                gr.Markdown("Fetch and read scientific papers by PubMed ID.")
                 with gr.Row(equal_height=False):
-                    with gr.Column(scale=1, min_width=280):
-                        with gr.Group():
-                            gr.Markdown("#### Lookup")
+                    with gr.Column(scale=1, min_width=320):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>📄</span>PubMed Lookup</div>")
                             pmid_input = gr.Textbox(
                                 label="PubMed ID (PMID)",
                                 placeholder="e.g., 38123456",
                             )
                             fetch_btn = gr.Button(
-                                "Fetch Paper",
+                                "📥  Fetch Paper",
                                 variant="primary",
-                                elem_classes=["btn-primary"],
                             )
                             gr.Markdown(
-                                "*Tip: Find PMIDs at [pubmed.ncbi.nlm.nih.gov](https://pubmed.ncbi.nlm.nih.gov)*",
+                                "*Enter a PMID to retrieve title, abstract, authors and metadata.*",
+                                elem_classes=["md-output"],
                             )
 
-                    with gr.Column(scale=3):
-                        paper_display = gr.Markdown(
-                            label="Paper Details",
-                            elem_classes=["md-output"],
-                        )
+                    with gr.Column(scale=2):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>📖</span>Paper Details</div>")
+                            paper_display = gr.Markdown(
+                                elem_classes=["md-output"],
+                            )
 
                 fetch_btn.click(
                     fn=get_paper_detail,
@@ -654,29 +660,28 @@ def build_ui() -> gr.Blocks:
                     outputs=[paper_display],
                 )
 
-            # ── Tab 4: Sequence Analysis ──
+            # ═══════════════ Tab 4: Sequence Analysis ═══════════════
             with gr.Tab("Sequence Analysis", id="seq"):
-                gr.Markdown("Analyze DNA/RNA sequences — get GC content, nucleotide stats, and more.")
                 with gr.Row(equal_height=False):
-                    with gr.Column(scale=2):
-                        with gr.Group():
-                            gr.Markdown("#### Input Sequence")
+                    with gr.Column(scale=1):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>🧬</span>Input Sequence</div>")
                             seq_input = gr.Textbox(
                                 label="DNA / RNA Sequence",
                                 placeholder="Paste FASTA or raw sequence...\n>example\nATGCGACTAGCTAGCTAGCTAGC",
-                                lines=8,
+                                lines=10,
                             )
                             analyze_btn = gr.Button(
-                                "Analyze Sequence",
+                                "🔬  Analyze Sequence",
                                 variant="primary",
-                                elem_classes=["btn-primary"],
                             )
 
-                    with gr.Column(scale=3):
-                        seq_results = gr.Markdown(
-                            label="Analysis Results",
-                            elem_classes=["md-output"],
-                        )
+                    with gr.Column(scale=2):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>📊</span>Analysis Results</div>")
+                            seq_results = gr.Markdown(
+                                elem_classes=["md-output"],
+                            )
 
                 analyze_btn.click(
                     fn=analyze_sequence,
@@ -684,15 +689,12 @@ def build_ui() -> gr.Blocks:
                     outputs=[seq_results],
                 )
 
-            # ── Tab 5: BLAST Search ──
-            with gr.Tab("BLAST", id="blast"):
-                gr.Markdown(
-                    "Run NCBI BLAST sequence similarity searches against nucleotide or protein databases."
-                )
+            # ═══════════════ Tab 5: BLAST Search ═══════════════
+            with gr.Tab("BLAST Search", id="blast"):
                 with gr.Row(equal_height=False):
-                    with gr.Column(scale=2, min_width=320):
-                        with gr.Group():
-                            gr.Markdown("#### BLAST Parameters")
+                    with gr.Column(scale=1, min_width=320):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>🚀</span>BLAST Parameters</div>")
                             blast_seq = gr.Textbox(
                                 label="Query Sequence",
                                 placeholder="Paste DNA or protein sequence (FASTA or raw)...",
@@ -714,19 +716,20 @@ def build_ui() -> gr.Blocks:
                                 label="Max Hits",
                             )
                             blast_btn = gr.Button(
-                                "Run BLAST",
+                                "🚀  Run BLAST",
                                 variant="primary",
-                                elem_classes=["btn-primary"],
                             )
                             gr.Markdown(
-                                "*Note: BLAST searches may take 30-60 seconds to complete.*",
+                                "*BLAST searches may take 30–60 seconds.*",
+                                elem_classes=["md-output"],
                             )
 
-                    with gr.Column(scale=3):
-                        blast_results = gr.Markdown(
-                            label="BLAST Results",
-                            elem_classes=["md-output"],
-                        )
+                    with gr.Column(scale=2):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>📋</span>BLAST Results</div>")
+                            blast_results = gr.Markdown(
+                                elem_classes=["md-output"],
+                            )
 
                 blast_btn.click(
                     fn=run_blast,
@@ -734,35 +737,31 @@ def build_ui() -> gr.Blocks:
                     outputs=[blast_results],
                 )
 
-            # ── Tab 6: Paper Parser ──
+            # ═══════════════ Tab 6: Paper Parser ═══════════════
             with gr.Tab("Paper Parser", id="parser"):
-                gr.Markdown(
-                    "Upload a scientific paper (PDF or CAJ from CNKI) to extract "
-                    "title, abstract, methods, results, and references."
-                )
                 with gr.Row(equal_height=False):
-                    with gr.Column(scale=1, min_width=280):
-                        with gr.Group():
-                            gr.Markdown("#### Upload")
+                    with gr.Column(scale=1, min_width=320):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>📂</span>Upload</div>")
                             paper_file = gr.File(
                                 label="PDF or CAJ File",
                                 file_types=[".pdf", ".caj", ".kdh", ".nh"],
-                                elem_classes=["file-upload"],
                             )
                             parse_btn = gr.Button(
-                                "Parse Paper",
+                                "📖  Parse Paper",
                                 variant="primary",
-                                elem_classes=["btn-primary"],
                             )
                             gr.Markdown(
-                                "*Supported: PDF, CAJ (CNKI), KDH, NH formats*",
+                                "*Supported: PDF, CAJ (CNKI), KDH, NH*",
+                                elem_classes=["md-output"],
                             )
 
-                    with gr.Column(scale=3):
-                        paper_results = gr.Markdown(
-                            label="Extracted Content",
-                            elem_classes=["md-output"],
-                        )
+                    with gr.Column(scale=2):
+                        with gr.Group(elem_classes=["panel"]):
+                            gr.Markdown("<div class='bc-card-title'><span class='icon'>📄</span>Extracted Content</div>")
+                            paper_results = gr.Markdown(
+                                elem_classes=["md-output"],
+                            )
 
                 parse_btn.click(
                     fn=parse_uploaded_paper,
@@ -772,7 +771,7 @@ def build_ui() -> gr.Blocks:
 
         # ── Footer ──
         gr.HTML("""
-        <div class="footer">
+        <div class="bc-footer">
             <strong>Biological Code</strong> &mdash; Open-source AI Copilot for biological researchers<br>
             Powered by <a href="https://deepseek.com" target="_blank">DeepSeek V4</a> &middot;
             Data from <a href="https://ncbi.nlm.nih.gov" target="_blank">NCBI</a>,
@@ -789,7 +788,11 @@ def build_ui() -> gr.Blocks:
 def main() -> None:
     """Launch the web UI."""
     demo = build_ui()
-    demo.launch(server_name="0.0.0.0", server_port=7860)
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=7860,
+        theme=_THEME,
+    )
 
 
 if __name__ == "__main__":
