@@ -1,0 +1,424 @@
+"""Rich CLI interface for Biological Code."""
+
+import sys
+from typing import Optional
+
+import typer
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.prompt import Prompt
+from rich.table import Table
+
+from biological_code.agents.router import IntentRouter
+from biological_code.memory.manager import MemoryManager
+from biological_code.tools.ncbi import search_pubmed
+from biological_code.tools.uniprot import search_uniprot
+from biological_code.tools.alphafold import get_alphafold_structure
+from biological_code.tools.kegg import search_kegg_pathway
+from biological_code.tools.pdf_parser import parse_paper_pdf
+from biological_code.tools.caj_parser import parse_caj_file
+
+app = typer.Typer(
+    name="bio",
+    help="Biological Code - AI Copilot for biological research",
+    add_completion=False,
+)
+console = Console()
+
+# Initialize router (tools auto-register via @bio_tool decorator)
+router = IntentRouter()
+
+
+def _print_banner() -> None:
+    """Print the CLI banner."""
+    banner = """
+    ██████╗ ██╗ ██████╗ ██╗      ██████╗  ██████╗  ██████╗ ██╗  ██╗ ██████╗  █████╗ ██╗
+    ██╔══██╗██║██╔════╝ ██║     ██╔═══██╗██╔════╝ ██╔═══██╗██║ ██╔╝██╔════╝ ██╔══██╗██║
+    ██████╔╝██║██║  ███╗██║     ██║   ██║██║  ███╗██║   ██║█████╔╝ ██║  ███╗███████║██║
+    ██╔══██╗██║██║   ██║██║     ██║   ██║██║   ██║██║   ██║██╔═██╗ ██║   ██║██╔══██║██║
+    ██████╔╝██║╚██████╔╝███████╗╚██████╔╝╚██████╔╝╚██████╔╝██║  ██╗╚██████╔╝██║  ██║███████╗
+    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝ ╚═════╝  ╚═════╝  ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝
+    """
+    console.print(banner, style="bold cyan")
+    console.print(
+        "[dim]Powered by DeepSeek-V4-Pro · Type 'exit' or 'quit' to leave[/dim]"
+    )
+    console.print(
+        "[dim]Memory-enabled: conversation context persists across turns[/dim]\n"
+    )
+
+
+def _build_memory_context(memory: MemoryManager, query: str) -> str | None:
+    """Build context string from cross-memory search results."""
+    results = memory.cross_memory_search(query)
+
+    parts = []
+
+    # Episodic: relevant past conversations
+    episodic_hits = results.get("episodic", [])
+    if episodic_hits:
+        past_context = "\n".join(
+            f"  - [{h.get('role', '?')}] {h.get('content', '')[:200]}"
+            for h in episodic_hits[:2]
+        )
+        parts.append(f"Relevant past conversations:\n{past_context}")
+
+    # Semantic: related papers
+    semantic_hits = results.get("semantic", [])
+    if semantic_hits:
+        paper_context = "\n".join(
+            f"  - {h.get('metadata', {}).get('title', 'Untitled')} (distance: {h.get('distance', 0):.2f})"
+            for h in semantic_hits[:2]
+        )
+        parts.append(f"Related papers in your knowledge base:\n{paper_context}")
+
+    return "\n\n".join(parts) if parts else None
+
+
+@app.command()
+def chat(
+    model: Optional[str] = typer.Option(None, "--model", "-m", help="Override model name"),
+    reasoning: Optional[str] = typer.Option(None, "--reasoning", "-r", help="Reasoning effort: none/high/max"),
+) -> None:
+    """Start an interactive chat session with memory."""
+    _print_banner()
+
+    # Initialize memory for this session
+    memory = MemoryManager()
+    console.print(f"[dim]Session: {memory.session_id}[/dim]")
+
+    while True:
+        try:
+            user_input = Prompt.ask("\n[bold green]You[/bold green]")
+        except (EOFError, KeyboardInterrupt):
+            memory.end_session()
+            console.print("\n[yellow]Session saved. Goodbye![/yellow]")
+            break
+
+        user_input = user_input.strip()
+        if user_input.lower() in ("exit", "quit", "q"):
+            memory.end_session()
+            console.print("[yellow]Session saved. Goodbye![/yellow]")
+            break
+
+        if not user_input:
+            continue
+
+        # Record user message
+        memory.record_user(user_input)
+
+        # Build memory context for the agent
+        memory_context = _build_memory_context(memory, user_input)
+
+        # Show thinking indicator
+        with console.status("[bold blue]Biological Code is thinking...[/bold blue]"):
+            try:
+                response = router.run(user_input, memory_context=memory_context)
+            except Exception as e:
+                console.print(f"[bold red]Error:[/bold red] {e}")
+                continue
+
+        # Record assistant response
+        memory.record_assistant(response)
+
+        # Auto-summarize if conversation is getting long
+        summary = memory.auto_summarize_if_needed()
+        if summary:
+            console.print(
+                f"\n[dim]Session summarized and archived. "
+                f"New session: {memory.session_id}[/dim]"
+            )
+
+        # Display response
+        console.print(Panel(
+            Markdown(response),
+            title="[bold cyan]Biological Code[/bold cyan]",
+            border_style="cyan",
+        ))
+
+
+@app.command()
+def ask(
+    question: str = typer.Argument(..., help="Your biological question"),
+    model: Optional[str] = typer.Option(None, "--model", "-m"),
+) -> None:
+    """Ask a single question and get an answer."""
+    with console.status("[bold blue]Analyzing...[/bold blue]"):
+        response = router.run(question)
+
+    console.print(Panel(Markdown(response), title="[bold cyan]Answer[/bold cyan]", border_style="cyan"))
+
+
+@app.command()
+def search(
+    query: str = typer.Argument(..., help="Search query"),
+    source: str = typer.Option("pubmed", "--source", "-s", help="Source: pubmed/uniprot/alphafold/kegg"),
+    max_results: int = typer.Option(10, "--limit", "-l", help="Max results"),
+) -> None:
+    """Quick search biological databases."""
+    table = Table(title=f"Search Results: {query}", show_lines=True)
+
+    if source == "pubmed":
+        table.add_column("PMID", style="cyan", no_wrap=True)
+        table.add_column("Title", style="white")
+        table.add_column("Journal", style="dim")
+        table.add_column("Year", style="green", justify="right")
+
+        try:
+            result = search_pubmed(query, max_results)
+            for article in result.get("articles", []):
+                table.add_row(
+                    article.get("pmid", "N/A"),
+                    article.get("title", "N/A"),
+                    article.get("journal", "N/A"),
+                    article.get("pub_date", "N/A"),
+                )
+        except Exception as e:
+            console.print(f"[red]Search failed: {e}[/red]")
+            return
+
+    elif source == "uniprot":
+        table.add_column("Accession", style="cyan")
+        table.add_column("Protein Name", style="white")
+        table.add_column("Gene", style="green")
+        table.add_column("Length", justify="right")
+
+        try:
+            result = search_uniprot(query, max_results=max_results)
+            for prot in result.get("proteins", []):
+                table.add_row(
+                    prot.get("accession", "N/A"),
+                    prot.get("protein_name", "N/A"),
+                    ", ".join(prot.get("gene_names", [])),
+                    str(prot.get("length", 0)),
+                )
+        except Exception as e:
+            console.print(f"[red]Search failed: {e}[/red]")
+            return
+
+    elif source == "kegg":
+        table.add_column("Pathway ID", style="cyan", no_wrap=True)
+        table.add_column("Name", style="white")
+
+        try:
+            result = search_kegg_pathway(query)
+            for pw in result.get("pathways", []):
+                table.add_row(
+                    pw.get("pathway_id", "N/A"),
+                    pw.get("name", "N/A"),
+                )
+        except Exception as e:
+            console.print(f"[red]Search failed: {e}[/red]")
+            return
+
+    elif source == "alphafold":
+        console.print("[yellow]Use: bio search <uniprot_id> --source alphafold[/yellow]")
+        return
+
+    else:
+        console.print(f"[red]Unknown source: {source}. Use: pubmed, uniprot, kegg[/red]")
+        return
+
+    console.print(table)
+
+
+@app.command()
+def version() -> None:
+    """Show version information."""
+    from biological_code import __version__
+
+    console.print(f"[bold cyan]Biological Code[/bold cyan] version [green]{__version__}[/green]")
+    console.print("[dim]Powered by DeepSeek-V4-Pro · MIT License[/dim]")
+
+
+@app.command()
+def pdf(
+    file_path: str = typer.Argument(..., help="Path to the PDF or CAJ file"),
+    max_pages: int = typer.Option(50, "--pages", "-p", help="Max pages to parse"),
+) -> None:
+    """Parse a scientific paper (PDF or CAJ) and extract structured sections."""
+    import os
+
+    if not os.path.exists(file_path):
+        console.print(f"[red]File not found: {file_path}[/red]")
+        return
+
+    suffix = os.path.splitext(file_path)[1].lower()
+
+    with console.status(f"[bold blue]Parsing {suffix.upper()[1:]} file...[/bold blue]"):
+        try:
+            if suffix == ".caj":
+                result = parse_caj_file(file_path)
+            else:
+                result = parse_paper_pdf(file_path, max_pages)
+        except Exception as e:
+            console.print(f"[red]Failed to parse file: {e}[/red]")
+            return
+
+    if "error" in result:
+        console.print(f"[red]{result['error']}[/red]")
+        return
+
+    # Display header info
+    console.print(f"\n[bold cyan]Paper:[/bold cyan] {result.get('title', 'Unknown')}")
+    if result.get("author"):
+        console.print(f"[dim]Author: {result['author']}[/dim]")
+    if result.get("doi"):
+        console.print(f"[dim]DOI: {result['doi']}[/dim]")
+    if result.get("pmid"):
+        console.print(f"[dim]PMID: {result['pmid']}[/dim]")
+    if result.get("keywords"):
+        console.print(f"[dim]Keywords: {', '.join(result['keywords'])}[/dim]")
+    console.print(f"[dim]Pages: {result.get('page_count', 0)} | Sections: {', '.join(result.get('sections_found', []))}[/dim]")
+
+    # Display sections
+    if result.get("abstract"):
+        console.print(Panel(
+            Markdown(result["abstract"][:2000]),
+            title="[bold]Abstract[/bold]",
+            border_style="green",
+        ))
+
+    if result.get("methods"):
+        console.print(Panel(
+            Markdown(result["methods"][:2000]),
+            title="[bold]Methods[/bold]",
+            border_style="blue",
+        ))
+
+    if result.get("results"):
+        console.print(Panel(
+            Markdown(result["results"][:2000]),
+            title="[bold]Results[/bold]",
+            border_style="cyan",
+        ))
+
+    if result.get("conclusion"):
+        console.print(Panel(
+            Markdown(result["conclusion"][:1500]),
+            title="[bold]Conclusion[/bold]",
+            border_style="yellow",
+        ))
+
+    # Display references
+    refs = result.get("references", [])
+    if refs:
+        console.print(f"\n[bold]References ({len(refs)}):[/bold]")
+        for ref in refs[:10]:
+            console.print(f"  [{ref.get('number', '?')}] {ref.get('text', '')[:120]}")
+        if len(refs) > 10:
+            console.print(f"  [dim]... and {len(refs) - 10} more[/dim]")
+
+
+@app.command()
+def doctor() -> None:
+    """Check environment health: dependencies, API keys, and connectivity."""
+    import sys
+
+    table = Table(title="Biological Code Environment Check", show_lines=True)
+    table.add_column("Check", style="cyan", no_wrap=True)
+    table.add_column("Status", justify="center")
+    table.add_column("Details")
+
+    # Python version
+    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    py_ok = sys.version_info >= (3, 11)
+    table.add_row(
+        "Python Version",
+        "[green]OK[/green]" if py_ok else "[red]FAIL[/red]",
+        f"{py_ver} ({'>=3.11 required' if not py_ok else 'OK'})",
+    )
+
+    # API Key
+    from biological_code.config import get_settings
+    settings = get_settings()
+    has_key = bool(settings.deepseek_api_key)
+    table.add_row(
+        "DeepSeek API Key",
+        "[green]OK[/green]" if has_key else "[yellow]MISSING[/yellow]",
+        "Set DEEPSEEK_API_KEY in .env" if not has_key else "Configured",
+    )
+
+    # Dependencies
+    deps = [
+        ("biopython", "Bio.Seq", "Sequence analysis tools"),
+        ("primer3-py", "primer3", "Primer design"),
+        ("pypdf", "pypdf", "PDF parsing"),
+        ("chromadb", "chromadb", "Semantic memory (optional)"),
+        ("sentence-transformers", "sentence_transformers", "Embeddings (optional)"),
+        ("gradio", "gradio", "Web UI"),
+        ("rich", "rich", "CLI output"),
+        ("typer", "typer", "CLI framework"),
+    ]
+    for pkg_name, import_name, purpose in deps:
+        try:
+            __import__(import_name)
+            table.add_row(pkg_name, "[green]OK[/green]", purpose)
+        except ImportError:
+            is_optional = "optional" in purpose.lower()
+            status = "[yellow]SKIP[/yellow]" if is_optional else "[red]MISSING[/red]"
+            fix = f"pip install {pkg_name}"
+            table.add_row(pkg_name, status, f"{purpose} — {fix}")
+
+    # Network connectivity
+    import httpx
+    endpoints = [
+        ("PubMed API", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/einfo.fcgi?retmode=json"),
+        ("UniProt API", "https://rest.uniprot.org/uniprotkb/search?query=TP53&limit=1"),
+        ("KEGG API", "https://rest.kegg.jp/info/pathway"),
+    ]
+    for name, url in endpoints:
+        try:
+            with httpx.Client(timeout=10) as client:
+                resp = client.get(url)
+                ok = resp.status_code < 400
+                table.add_row(
+                    name,
+                    "[green]OK[/green]" if ok else f"[red]{resp.status_code}[/red]",
+                    url.split("/")[2],
+                )
+        except Exception as e:
+            table.add_row(name, "[red]FAIL[/red]", str(e)[:60])
+
+    # File system
+    from pathlib import Path
+    data_dir = Path(settings.chroma_db_path).parent
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        table.add_row("Data Directory", "[green]OK[/green]", str(data_dir.absolute()))
+    except Exception as e:
+        table.add_row("Data Directory", "[red]FAIL[/red]", str(e))
+
+    console.print(table)
+
+    # Summary
+    has_critical_fail = not py_ok or not has_key
+    if has_critical_fail:
+        console.print("\n[bold red]Critical issues found. Fix the items above before using Biological Code.[/bold red]")
+    else:
+        console.print("\n[bold green]Environment looks good![/bold green]")
+        if not has_key:
+            console.print("[dim]Note: Some features require a DeepSeek API key.[/dim]")
+
+
+@app.command()
+def web(
+    port: int = typer.Option(7860, "--port", "-p", help="Port for web server"),
+    share: bool = typer.Option(False, "--share", help="Create public Gradio link"),
+) -> None:
+    """Launch the Gradio web interface."""
+    from biological_code.ui.web import build_ui
+
+    console.print("[bold cyan]Starting Biological Code Web UI...[/bold cyan]")
+    demo = build_ui()
+    demo.launch(server_name="0.0.0.0", server_port=port, share=share)
+
+
+def main() -> None:
+    """Entry point for the CLI."""
+    app()
+
+
+if __name__ == "__main__":
+    main()
