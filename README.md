@@ -17,6 +17,7 @@ Biological Code connects large language models with professional biological data
 - 🔬 **Smart Experiment Design** — Describe your goal, get a complete protocol with controls and references
 - 🧪 **Bioinformatics Analysis** — Run BLAST, predict structures, design primers via natural language
 - 📚 **Literature Review** — Search PubMed, summarize papers, build personal knowledge base
+- 📄 **Paper Parser** — Extract structured sections from PDF and CAJ (CNKI) papers
 - 🧠 **Persistent Memory** — Remembers your research topics, preferred methods, and experiment history
 - ⚡ **DeepSeek-V4-Pro Integration** — 1M context window, native Agent capabilities, adjustable reasoning depth
 - 🔒 **Privacy-First** — Vector database and user profiles stay local; only LLM inference uses API
@@ -43,7 +44,7 @@ pip install -e ".[dev]"
 
 ### 2. Configuration (Optional)
 
-Tools like PubMed search, UniProt, KEGG, sequence analysis, and PDF parsing work **without any API key**.
+Tools like PubMed search, UniProt, KEGG, BLAST, sequence analysis, and PDF/CAJ parsing work **without any API key**.
 
 For AI chat features (experiment design, literature review, natural language Q&A), add your DeepSeek API key:
 
@@ -57,6 +58,12 @@ DEEPSEEK_API_KEY=sk-your-api-key-here
 ```
 
 > Get your API key at [https://platform.deepseek.com](https://platform.deepseek.com)
+
+**Optional: NCBI API Key** (raises rate limit from 3 to 10 requests/sec):
+```env
+NCBI_API_KEY=your-ncbi-key
+```
+> Get your key at [https://www.ncbi.nlm.nih.gov/account/settings/](https://www.ncbi.nlm.nih.gov/account/settings/)
 
 ### 3. Run
 
@@ -74,6 +81,7 @@ bio ask "Design an experiment to validate p53 role in UV-induced DNA damage"
 ```bash
 bio search "TP53" --source pubmed --limit 5
 bio search "TP53" --source uniprot
+bio search "ATGCGACTAGCTAGCTAGCTAGC" --source blast
 ```
 
 **Check environment health:**
@@ -98,7 +106,7 @@ Interface (CLI / Web / Jupyter)
     ↓
 Agent Orchestration (Intent Router → ReAct Loop → Multi-Agent)
     ↓
-Tool Layer (NCBI · UniProt · AlphaFold · KEGG · BioPython)
+Tool Layer (NCBI · UniProt · AlphaFold · KEGG · BLAST · BioPython)
     ↓
 LLM Engine (DeepSeek-V4-Pro / V4-Flash)
     ↓
@@ -254,7 +262,8 @@ Biological Code uses a **hybrid cloud-local architecture** to minimize costs:
 | DeepSeek-V4-Flash | ¥1/MT input, ¥2/MT output | Default for simple queries |
 | PubMedBERT | Free | Local CPU inference |
 | ChromaDB | Free | Local SQLite storage |
-| Bio databases | Free | NCBI, UniProt, AlphaFold APIs |
+| Bio databases | Free | NCBI, UniProt, AlphaFold, KEGG, BLAST |
+| NCBI API Key | Free | Optional, raises rate limit 3→10 req/s |
 
 **Estimated monthly cost for a graduate student:** ¥50–120
 
@@ -264,13 +273,15 @@ Biological Code uses a **hybrid cloud-local architecture** to minimize costs:
 
 - [x] Project scaffold and core architecture
 - [x] DeepSeek-V4-Pro API integration
-- [x] Tool registration framework with 6 biological tools
+- [x] Tool registration framework with 24 biological tools
 - [x] ReAct Agent loop with function calling
 - [x] Rich CLI interface
-- [ ] Gradio Web UI
+- [x] Gradio Web UI
+- [x] Paper PDF/CAJ parsing and section extraction
+- [x] NCBL BLAST sequence alignment
+- [x] NCBI API key support for higher rate limits
 - [ ] Jupyter Magic extension (`%bio`)
 - [ ] Local lightweight model support (Qwen2.5-7B)
-- [ ] Paper PDF parsing and figure analysis
 - [ ] Multi-agent collaboration for complex projects
 - [ ] Plugin system for custom tools
 

@@ -348,38 +348,6 @@ def caj_to_pdf(caj_path: str, output_path: str = "") -> dict[str, Any]:
 
 
 def _extract_keywords(text: str) -> list[str]:
-    """Extract keywords from paper text.
-
-    Looks for common keyword patterns in Chinese and English papers.
-    """
-    keywords = []
-
-    # English pattern: "Keywords: word1, word2, word3"
-    en_match = re.search(
-        r"(?:Keywords?|Key\s*words?)[\s:：]+([^\n]{10,200})",
-        text[:5000],
-        re.IGNORECASE,
-    )
-    if en_match:
-        kws = re.split(r"[;,，；]", en_match.group(1))
-        keywords.extend(kw.strip() for kw in kws if kw.strip())
-
-    # Chinese pattern: "关键词：词1；词2；词3"
-    cn_match = re.search(
-        r"关键词[\s:：]+([^\n]{5,200})",
-        text[:5000],
-    )
-    if cn_match:
-        kws = re.split(r"[;；,，]", cn_match.group(1))
-        keywords.extend(kw.strip() for kw in kws if kw.strip())
-
-    # Deduplicate while preserving order
-    seen = set()
-    unique = []
-    for kw in keywords:
-        kw_lower = kw.lower()
-        if kw_lower not in seen and len(kw) > 1:
-            seen.add(kw_lower)
-            unique.append(kw)
-
-    return unique[:15]
+    """Extract keywords from paper text (delegates to pdf_parser)."""
+    from biological_code.tools.pdf_parser import _extract_keywords as _pdf_extract_keywords
+    return _pdf_extract_keywords(text)

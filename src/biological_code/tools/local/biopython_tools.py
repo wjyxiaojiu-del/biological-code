@@ -3,6 +3,7 @@
 These tools run entirely on the user's machine without API calls.
 """
 
+from biological_code.exceptions import ToolError
 from biological_code.tools.registry import bio_tool
 
 
@@ -193,9 +194,10 @@ def design_primers(
     try:
         import primer3
     except ImportError:
-        return {
-            "error": "primer3-py not installed. Run: pip install primer3-py",
-        }
+        raise ToolError(
+            "design_primers",
+            "primer3-py not installed. Run: pip install primer3-py",
+        )
 
     seq = sequence.strip().upper()
 

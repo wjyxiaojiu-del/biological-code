@@ -69,6 +69,10 @@ models/*.safetensors
 *.fasta
 *.gb
 *.pdb
+*.sqlite
+*.caj
+*.kdh
+*.nh
 
 # OS
 .DS_Store

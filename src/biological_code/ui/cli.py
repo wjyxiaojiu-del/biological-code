@@ -16,6 +16,7 @@ from biological_code.tools.ncbi import search_pubmed
 from biological_code.tools.uniprot import search_uniprot
 from biological_code.tools.alphafold import get_alphafold_structure
 from biological_code.tools.kegg import search_kegg_pathway
+from biological_code.tools.blast import blast_search
 from biological_code.tools.pdf_parser import parse_paper_pdf
 from biological_code.tools.caj_parser import parse_caj_file
 
@@ -32,21 +33,38 @@ router = IntentRouter()
 
 def _print_banner() -> None:
     """Print the CLI banner."""
-    banner = """
-    ██████╗ ██╗ ██████╗ ██╗      ██████╗  ██████╗  ██████╗ ██╗  ██╗ ██████╗  █████╗ ██╗
-    ██╔══██╗██║██╔════╝ ██║     ██╔═══██╗██╔════╝ ██╔═══██╗██║ ██╔╝██╔════╝ ██╔══██╗██║
-    ██████╔╝██║██║  ███╗██║     ██║   ██║██║  ███╗██║   ██║█████╔╝ ██║  ███╗███████║██║
-    ██╔══██╗██║██║   ██║██║     ██║   ██║██║   ██║██║   ██║██╔═██╗ ██║   ██║██╔══██║██║
-    ██████╔╝██║╚██████╔╝███████╗╚██████╔╝╚██████╔╝╚██████╔╝██║  ██╗╚██████╔╝██║  ██║███████╗
-    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝ ╚═════╝  ╚═════╝  ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝
-    """
-    console.print(banner, style="bold cyan")
+    from rich.text import Text
+    from rich.rule import Rule
+
+    console.print()
+    console.print(Rule(style="cyan"))
+    console.print()
+
+    title = Text()
+    title.append("  ", style="bold")
+    title.append("B I O L O G I C A L   C O D E", style="bold cyan")
+    console.print(title, justify="center")
+
+    subtitle = Text("AI Copilot for Biological Researchers", style="dim")
+    console.print(subtitle, justify="center")
+    console.print()
+
+    info = Text()
+    info.append("  NCBI  ", style="bold white on dark_cyan")
+    info.append("  UniProt  ", style="bold white on dark_green")
+    info.append("  AlphaFold  ", style="bold white on dark_magenta")
+    info.append("  KEGG  ", style="bold white on dark_goldenrod")
+    info.append("  BLAST  ", style="bold white on dark_red")
+    console.print(info, justify="center")
+    console.print()
+
+    console.print(Rule(style="cyan"))
     console.print(
-        "[dim]Powered by DeepSeek-V4-Pro · Type 'exit' or 'quit' to leave[/dim]"
+        "[dim]  Powered by DeepSeek-V4-Pro  |  "
+        "Type [bold]exit[/bold] to quit  |  "
+        "Memory-enabled[/dim]"
     )
-    console.print(
-        "[dim]Memory-enabled: conversation context persists across turns[/dim]\n"
-    )
+    console.print()
 
 
 def _build_memory_context(memory: MemoryManager, query: str) -> str | None:
@@ -93,12 +111,14 @@ def chat(
             user_input = Prompt.ask("\n[bold green]You[/bold green]")
         except (EOFError, KeyboardInterrupt):
             memory.end_session()
+            memory.close()
             console.print("\n[yellow]Session saved. Goodbye![/yellow]")
             break
 
         user_input = user_input.strip()
         if user_input.lower() in ("exit", "quit", "q"):
             memory.end_session()
+            memory.close()
             console.print("[yellow]Session saved. Goodbye![/yellow]")
             break
 
@@ -153,7 +173,7 @@ def ask(
 @app.command()
 def search(
     query: str = typer.Argument(..., help="Search query"),
-    source: str = typer.Option("pubmed", "--source", "-s", help="Source: pubmed/uniprot/alphafold/kegg"),
+    source: str = typer.Option("pubmed", "--source", "-s", help="Source: pubmed/uniprot/alphafold/kegg/blast"),
     max_results: int = typer.Option(10, "--limit", "-l", help="Max results"),
 ) -> None:
     """Quick search biological databases."""
@@ -215,6 +235,26 @@ def search(
     elif source == "alphafold":
         console.print("[yellow]Use: bio search <uniprot_id> --source alphafold[/yellow]")
         return
+
+    elif source == "blast":
+        table.add_column("Accession", style="cyan", no_wrap=True)
+        table.add_column("Title", style="white")
+        table.add_column("E-value", style="green", justify="right")
+        table.add_column("Identity %", style="yellow", justify="right")
+
+        try:
+            with console.status("[bold blue]Running BLAST search (may take 30-60s)...[/bold blue]"):
+                result = blast_search(query, max_targets=max_results)
+            for hit in result.get("hits", []):
+                table.add_row(
+                    hit.get("accession", "N/A"),
+                    hit.get("title", "N/A")[:80],
+                    f"{hit.get('evalue', 'N/A')}",
+                    f"{hit.get('identity', 0)}%",
+                )
+        except Exception as e:
+            console.print(f"[red]BLAST failed: {e}[/red]")
+            return
 
     else:
         console.print(f"[red]Unknown source: {source}. Use: pubmed, uniprot, kegg[/red]")
@@ -338,6 +378,14 @@ def doctor() -> None:
         "DeepSeek API Key",
         "[green]OK[/green]" if has_key else "[yellow]MISSING[/yellow]",
         "Set DEEPSEEK_API_KEY in .env" if not has_key else "Configured",
+    )
+
+    # NCBI API Key
+    has_ncbi_key = bool(settings.ncbi_api_key)
+    table.add_row(
+        "NCBI API Key",
+        "[green]OK[/green]" if has_ncbi_key else "[yellow]MISSING[/yellow]",
+        "3 req/s (10/s with key)" if not has_ncbi_key else "10 req/s",
     )
 
     # Dependencies

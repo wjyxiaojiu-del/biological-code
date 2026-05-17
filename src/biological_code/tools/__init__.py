@@ -10,6 +10,7 @@ from biological_code.tools import ncbi
 from biological_code.tools import uniprot
 from biological_code.tools import alphafold
 from biological_code.tools import kegg
+from biological_code.tools import blast
 from biological_code.tools import pdf_parser
 from biological_code.tools import caj_parser
 from biological_code.tools.local import biopython_tools

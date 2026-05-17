@@ -138,14 +138,17 @@ def cached_tool(
         def search_pubmed(query: str, max_results: int = 10) -> dict:
             ...
     """
+    import inspect
+
     cache = cache_instance or _global_cache
 
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+        # Cache signature at decoration time (not per-call)
+        sig = inspect.signature(func)
+
         @wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             # Build a cache-friendly kwargs dict from positional + keyword args
-            import inspect
-            sig = inspect.signature(func)
             bound = sig.bind(*args, **kwargs)
             bound.apply_defaults()
             cache_kwargs = dict(bound.arguments)

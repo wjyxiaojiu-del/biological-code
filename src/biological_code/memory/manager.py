@@ -183,6 +183,16 @@ class MemoryManager:
         self.episodic.end_session(self.session_id, summary=summary)
         self.working.clear()
 
+    def close(self) -> None:
+        """Release resources (SQLite connections, etc.)."""
+        self.episodic.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
     def get_session_stats(self) -> dict[str, Any]:
         """Return stats about the current session and memory usage."""
         return {

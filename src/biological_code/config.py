@@ -31,6 +31,10 @@ class Settings(BaseSettings):
         description="Fast/cheap model for simple queries",
     )
 
+    # NCBI API (optional, raises rate limit from 3/s to 10/s)
+    ncbi_api_key: str = Field(default="", description="NCBI API key for higher rate limits")
+    ncbi_email: str = Field(default="user@biological.code", description="Email for NCBI E-utilities")
+
     # Application
     env: str = Field(default="development", alias="BIOLOGICAL_CODE_ENV")
     log_level: str = Field(default="INFO")

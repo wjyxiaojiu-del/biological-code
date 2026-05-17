@@ -83,7 +83,7 @@ class RetryTransport(httpx.BaseTransport):
         )
 
 
-def aretry_request(
+def retry_request(
     method: str,
     url: str,
     *,

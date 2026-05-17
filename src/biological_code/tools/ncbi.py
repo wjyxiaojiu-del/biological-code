@@ -6,13 +6,22 @@ from urllib.parse import quote
 
 import httpx
 
+from biological_code.config import get_settings
 from biological_code.exceptions import ToolError, ToolRateLimitError, ToolTimeoutError
 from biological_code.tools.registry import bio_tool
 from biological_code.utils.cache import cached_tool
 from biological_code.utils.http import get_retry_client
 
 NCBI_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
-DEFAULT_EMAIL = "user@biological.code"  # NCBI recommends providing an email
+
+
+def _ncbi_common_params() -> str:
+    """Build common NCBI E-utilities query parameters (email + API key)."""
+    settings = get_settings()
+    params = f"&email={settings.ncbi_email}"
+    if settings.ncbi_api_key:
+        params += f"&api_key={settings.ncbi_api_key}"
+    return params
 
 
 @bio_tool(
@@ -39,10 +48,12 @@ def search_pubmed(query: str, max_results: int = 10) -> dict[str, Any]:
     try:
         with get_retry_client() as client:
             # Step 1: Search for IDs
+            common = _ncbi_common_params()
             search_url = (
                 f"{NCBI_BASE}/esearch.fcgi"
                 f"?db=pubmed&term={quote(query)}"
                 f"&retmax={max_results}&retmode=json&sort=date"
+                f"{common}"
             )
             search_resp = client.get(search_url)
             search_resp.raise_for_status()
@@ -64,6 +75,7 @@ def search_pubmed(query: str, max_results: int = 10) -> dict[str, Any]:
             summary_url = (
                 f"{NCBI_BASE}/esummary.fcgi"
                 f"?db=pubmed&id={','.join(idlist)}&retmode=json"
+                f"{common}"
             )
             summary_resp = client.get(summary_url)
             summary_resp.raise_for_status()
@@ -112,9 +124,11 @@ def fetch_pubmed_abstract(pmid: str) -> dict[str, Any]:
     """
     try:
         with get_retry_client() as client:
+            common = _ncbi_common_params()
             url = (
                 f"{NCBI_BASE}/efetch.fcgi"
                 f"?db=pubmed&id={pmid}&retmode=xml"
+                f"{common}"
             )
             resp = client.get(url)
             resp.raise_for_status()
@@ -229,10 +243,12 @@ def search_nucleotide(query: str, max_results: int = 5) -> dict[str, Any]:
 
     try:
         with get_retry_client() as client:
+            common = _ncbi_common_params()
             search_url = (
                 f"{NCBI_BASE}/esearch.fcgi"
                 f"?db=nuccore&term={quote(query)}"
                 f"&retmax={max_results}&retmode=json"
+                f"{common}"
             )
             resp = client.get(search_url)
             resp.raise_for_status()

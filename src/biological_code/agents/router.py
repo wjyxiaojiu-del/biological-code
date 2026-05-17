@@ -34,6 +34,10 @@ ROUTE_PATTERNS = {
         r"通路", r"KEGG", r"GO", r"富集",
         r"pathway", r"enrichment", r"enrich",
     ],
+    "blast_search": [
+        r"BLAST", r"blastn", r"blastp", r"比对.*序列", r"序列.*比对",
+        r"similarity.*search", r"homolog", r"同源",
+    ],
 }
 
 
@@ -50,6 +54,7 @@ class IntentRouter:
         self.register_agent("sequence_analysis", ReActAgent(name="bioinfo"))
         self.register_agent("structure_prediction", ReActAgent(name="structure"))
         self.register_agent("pathway_analysis", ReActAgent(name="pathway"))
+        self.register_agent("blast_search", ReActAgent(name="blast"))
 
     def register_agent(self, intent: str, agent: ReActAgent) -> None:
         """Register an agent for a specific intent."""
