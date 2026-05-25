@@ -1,4 +1,4 @@
-> **中文** | [English](README_en.md)
+> **中文** | [English](README_zh.md)
 
 # Biological Code
 
