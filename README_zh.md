@@ -1,3 +1,5 @@
+> [中文](README_zh.md) | [English](README.md)
+
 # Biological Code
 
 **面向生物科研场景的 AI Agent Workbench**
