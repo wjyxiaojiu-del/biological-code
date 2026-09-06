@@ -1,7 +1,5 @@
 """Unit tests for configuration."""
 
-import os
-import pytest
 
 from biological_code.config import Settings, get_settings
 
@@ -13,8 +11,8 @@ class TestSettings:
         """Test that defaults are set correctly."""
         s = Settings()
         assert s.deepseek_base_url == "https://api.deepseek.com"
-        assert s.deepseek_default_model == "deepseek-v4-pro"
-        assert s.deepseek_flash_model == "deepseek-v4-flash"
+        assert s.deepseek_default_model == "deepseek-chat"
+        assert s.deepseek_flash_model == "deepseek-chat"
         assert s.env == "development"
         assert s.log_level == "INFO"
 

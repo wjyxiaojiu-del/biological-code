@@ -1,14 +1,13 @@
 """Unit tests for CAJ parser."""
 
-import pytest
-from pathlib import Path
-from unittest.mock import patch, MagicMock
 
+import pytest
+
+from biological_code.exceptions import ToolError
 from biological_code.tools.caj_parser import (
-    _find_embedded_pdf,
-    _extract_text_from_caj_binary,
-    _extract_caj_metadata,
     _extract_keywords,
+    _extract_text_from_caj_binary,
+    _find_embedded_pdf,
     parse_caj_file,
 )
 
@@ -93,7 +92,7 @@ class TestParseCajFile:
     """Test the main parse_caj_file function."""
 
     def test_missing_file(self) -> None:
-        with pytest.raises(Exception):
+        with pytest.raises((FileNotFoundError, ToolError)):
             parse_caj_file("/nonexistent/file.caj")
 
     def test_wrong_extension(self, tmp_path) -> None:
@@ -101,7 +100,7 @@ class TestParseCajFile:
         bad_file = tmp_path / "test.txt"
         bad_file.write_bytes(b"not a caj file")
 
-        with pytest.raises(Exception):
+        with pytest.raises((ValueError, ToolError)):
             parse_caj_file(str(bad_file))
 
     def test_empty_caj_file(self, tmp_path) -> None:

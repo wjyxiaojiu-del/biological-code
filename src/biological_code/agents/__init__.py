@@ -1,15 +1,5 @@
-"""Agent orchestration layer."""
+"""Agent layer for Horticulture Code — intent routing + ReAct reasoning."""
 
-from biological_code.agents.router import IntentRouter
-from biological_code.agents.react import ReActAgent
-from biological_code.agents.experiment import ExperimentAgent
-from biological_code.agents.literature import LiteratureAgent
-from biological_code.agents.bioinfo import BioinfoAgent
+from biological_code.agents.router import IntentRouter, classify_intent
 
-__all__ = [
-    "IntentRouter",
-    "ReActAgent",
-    "ExperimentAgent",
-    "LiteratureAgent",
-    "BioinfoAgent",
-]
+__all__ = ["IntentRouter", "classify_intent"]

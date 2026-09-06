@@ -1,14 +1,13 @@
-"""Application configuration using pydantic-settings."""
+"""Application configuration for Horticulture Code."""
 
 from functools import lru_cache
-from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Global application settings loaded from environment variables."""
+    """Global settings loaded from environment variables."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -22,38 +21,23 @@ class Settings(BaseSettings):
         default="https://api.deepseek.com",
         description="DeepSeek API base URL",
     )
-    deepseek_default_model: str = Field(
-        default="deepseek-v4-pro",
-        description="Default model for complex tasks",
-    )
-    deepseek_flash_model: str = Field(
-        default="deepseek-v4-flash",
-        description="Fast/cheap model for simple queries",
+    deepseek_model: str = Field(
+        default="deepseek-chat",
+        description="Default model name",
     )
 
-    # NCBI API (optional, raises rate limit from 3/s to 10/s)
-    ncbi_api_key: str = Field(default="", description="NCBI API key for higher rate limits")
-    ncbi_email: str = Field(default="user@biological.code", description="Email for NCBI E-utilities")
+    # NCBI API
+    ncbi_api_key: str = Field(default="", description="NCBI API key")
+    ncbi_email: str = Field(default="user@horticulture.code")
 
     # Application
-    env: str = Field(default="development", alias="BIOLOGICAL_CODE_ENV")
+    env: str = Field(default="development", alias="HORTICULTURE_ENV")
     log_level: str = Field(default="INFO")
+    cors_origins: str = Field(default="*")
 
-    # Memory & Storage
-    chroma_db_path: str = Field(default="./data/chroma_db")
-    user_profile_path: str = Field(default="./data/user_profile.json")
+    # Storage
+    data_dir: str = Field(default="./data")
     session_db_path: str = Field(default="./data/sessions.sqlite")
-
-    # Optional local model (for future)
-    use_local_model: bool = Field(default=False)
-    local_model_path: str | None = Field(default=None)
-
-    @property
-    def data_dir(self) -> Path:
-        """Return the data directory path."""
-        path = Path(self.chroma_db_path).parent
-        path.mkdir(parents=True, exist_ok=True)
-        return path
 
 
 @lru_cache

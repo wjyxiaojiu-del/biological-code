@@ -128,7 +128,7 @@ class DeepSeekClient:
 
         try:
             response = self._get_client().chat.completions.create(**payload)
-            return response.model_dump()
+            return response.model_dump()  # type: ignore[no-any-return]
         except Exception as e:
             raise LLMError(f"DeepSeek API call failed: {e}") from e
 
@@ -150,7 +150,7 @@ class DeepSeekClient:
         content = response.get("choices", [{}])[0].get("message", {}).get("content")
         if not content:
             raise LLMError("DeepSeek returned empty response")
-        return content
+        return content  # type: ignore[no-any-return]
 
     async def achat(
         self,
@@ -172,6 +172,6 @@ class DeepSeekClient:
 
         try:
             response = await self._get_async_client().chat.completions.create(**payload)
-            return response.model_dump()
+            return response.model_dump()  # type: ignore[no-any-return]
         except Exception as e:
             raise LLMError(f"Async DeepSeek API call failed: {e}") from e

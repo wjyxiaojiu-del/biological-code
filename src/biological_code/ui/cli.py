@@ -1,7 +1,6 @@
 """Rich CLI interface for Biological Code."""
 
 import sys
-from typing import Optional
 
 import typer
 from rich.console import Console
@@ -12,14 +11,12 @@ from rich.table import Table
 
 from biological_code.agents.router import IntentRouter
 from biological_code.memory.manager import MemoryManager
-from biological_code.tools.registry import get_call_log
-from biological_code.tools.ncbi import search_pubmed
-from biological_code.tools.uniprot import search_uniprot
-from biological_code.tools.alphafold import get_alphafold_structure
-from biological_code.tools.kegg import search_kegg_pathway
 from biological_code.tools.blast import blast_search
-from biological_code.tools.pdf_parser import parse_paper_pdf
 from biological_code.tools.caj_parser import parse_caj_file
+from biological_code.tools.ncbi import search_pubmed
+from biological_code.tools.pdf_parser import parse_paper_pdf
+from biological_code.tools.registry import get_call_log
+from biological_code.tools.uniprot import search_uniprot
 
 app = typer.Typer(
     name="bio",
@@ -34,8 +31,8 @@ router = IntentRouter()
 
 def _print_banner() -> None:
     """Print the CLI banner."""
-    from rich.text import Text
     from rich.rule import Rule
+    from rich.text import Text
 
     console.print()
     console.print(Rule(style="cyan"))
@@ -54,7 +51,7 @@ def _print_banner() -> None:
     info.append("  NCBI  ", style="bold white on dark_cyan")
     info.append("  UniProt  ", style="bold white on dark_green")
     info.append("  AlphaFold  ", style="bold white on dark_magenta")
-    info.append("  KEGG  ", style="bold white on dark_goldenrod")
+    info.append("  "PubMed"  ", style="bold white on dark_goldenrod")
     info.append("  BLAST  ", style="bold white on dark_red")
     console.print(info, justify="center")
     console.print()
@@ -87,7 +84,8 @@ def _build_memory_context(memory: MemoryManager, query: str) -> str | None:
     semantic_hits = results.get("semantic", [])
     if semantic_hits:
         paper_context = "\n".join(
-            f"  - {h.get('metadata', {}).get('title', 'Untitled')} (distance: {h.get('distance', 0):.2f})"
+            f"  - {h.get('metadata', {}).get('title', 'Untitled')} "
+            f"(distance: {h.get('distance', 0):.2f})"
             for h in semantic_hits[:2]
         )
         parts.append(f"Related papers in your knowledge base:\n{paper_context}")
@@ -139,8 +137,10 @@ def _print_tool_call_log() -> None:
 
 @app.command()
 def chat(
-    model: Optional[str] = typer.Option(None, "--model", "-m", help="Override model name"),
-    reasoning: Optional[str] = typer.Option(None, "--reasoning", "-r", help="Reasoning effort: none/high/max"),
+    model: str | None = typer.Option(None, "--model", "-m", help="Override model name"),
+    reasoning: str | None = typer.Option(
+        None, "--reasoning", "-r", help="Reasoning effort: none/high/max"
+    ),
 ) -> None:
     """Start an interactive chat session with memory."""
     _print_banner()
@@ -207,20 +207,24 @@ def chat(
 @app.command()
 def ask(
     question: str = typer.Argument(..., help="Your biological question"),
-    model: Optional[str] = typer.Option(None, "--model", "-m"),
+    model: str | None = typer.Option(None, "--model", "-m"),
 ) -> None:
     """Ask a single question and get an answer."""
     with console.status("[bold blue]Analyzing...[/bold blue]"):
         response = router.run(question)
 
-    console.print(Panel(Markdown(response), title="[bold cyan]Answer[/bold cyan]", border_style="cyan"))
+    console.print(Panel(
+        Markdown(response), title="[bold cyan]Answer[/bold cyan]", border_style="cyan"
+    ))
     _print_tool_call_log()
 
 
 @app.command()
 def search(
     query: str = typer.Argument(..., help="Search query"),
-    source: str = typer.Option("pubmed", "--source", "-s", help="Source: pubmed/uniprot/alphafold/kegg/blast"),
+    source: str = typer.Option(
+        "pubmed", "--source", "-s", help="Source: pubmed/uniprot/alphafold/kegg/blast"
+    ),
     max_results: int = typer.Option(10, "--limit", "-l", help="Max results"),
 ) -> None:
     """Quick search biological databases."""
@@ -357,7 +361,9 @@ def pdf(
         console.print(f"[dim]PMID: {result['pmid']}[/dim]")
     if result.get("keywords"):
         console.print(f"[dim]Keywords: {', '.join(result['keywords'])}[/dim]")
-    console.print(f"[dim]Pages: {result.get('page_count', 0)} | Sections: {', '.join(result.get('sections_found', []))}[/dim]")
+    pages = result.get('page_count', 0)
+    sections = ', '.join(result.get('sections_found', []))
+    console.print(f"[dim]Pages: {pages} | Sections: {sections}[/dim]")
 
     # Display sections
     if result.get("abstract"):
@@ -401,7 +407,6 @@ def pdf(
 @app.command()
 def doctor() -> None:
     """Check environment health: dependencies, API keys, and connectivity."""
-    import sys
 
     table = Table(title="Biological Code Environment Check", show_lines=True)
     table.add_column("Check", style="cyan", no_wrap=True)
@@ -442,8 +447,7 @@ def doctor() -> None:
         ("pypdf", "pypdf", "PDF parsing"),
         ("chromadb", "chromadb", "Semantic memory (optional)"),
         ("sentence-transformers", "sentence_transformers", "Embeddings (optional)"),
-        ("gradio", "gradio", "Web UI"),
-        ("rich", "rich", "CLI output"),
+                ("rich", "rich", "CLI output"),
         ("typer", "typer", "CLI framework"),
     ]
     for pkg_name, import_name, purpose in deps:
@@ -461,7 +465,7 @@ def doctor() -> None:
     endpoints = [
         ("PubMed API", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/einfo.fcgi?retmode=json"),
         ("UniProt API", "https://rest.uniprot.org/uniprotkb/search?query=TP53&limit=1"),
-        ("KEGG API", "https://rest.kegg.jp/info/pathway"),
+        (""PubMed" API", "https://rest.kegg.jp/info/pathway"),
     ]
     for name, url in endpoints:
         try:
@@ -490,7 +494,10 @@ def doctor() -> None:
     # Summary
     has_critical_fail = not py_ok or not has_key
     if has_critical_fail:
-        console.print("\n[bold red]Critical issues found. Fix the items above before using Biological Code.[/bold red]")
+        console.print(
+            "\n[bold red]Critical issues found. "
+            "Fix the items above before using Biological Code.[/bold red]"
+        )
     else:
         console.print("\n[bold green]Environment looks good![/bold green]")
         if not has_key:
@@ -499,20 +506,40 @@ def doctor() -> None:
 
 @app.command()
 def eval_cmd(
-    category: Optional[str] = typer.Option(None, "--category", "-c", help="Filter: literature/experiment/bioinfo/mixed"),
-    output: Optional[str] = typer.Option(None, "--output", "-o", help="Export JSON to file"),
+    category: str | None = typer.Option(
+        None, "--category", "-c", help="Filter: literature/experiment/bioinfo/mixed/edge"
+    ),
+    difficulty: str | None = typer.Option(
+        None, "--difficulty", "-d", help="Filter: easy/normal/hard"
+    ),
+    output: str | None = typer.Option(None, "--output", "-o", help="Export JSON to file"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progress"),
+    mock: bool = typer.Option(False, "--mock", "-m", help="Offline mode with mock responses"),
+    history: bool = typer.Option(False, "--history", "-H", help="Show benchmark history"),
 ) -> None:
     """Run Agent benchmark and show evaluation metrics."""
-    from biological_code.evaluation.runner import BenchmarkRunner
+        
+    tracker = RegressionTracker()
 
-    runner = BenchmarkRunner(router)
+    if history:
+        table = tracker.history_table(last_n=20)
+        console.print(Panel(
+            Markdown(table),
+            title="[bold cyan]Benchmark History[/bold cyan]",
+            border_style="cyan",
+        ))
+        return
 
-    with console.status("[bold blue]Running benchmark...[/bold blue]"):
+    runner = BenchmarkRunner(router, mock=mock, tracker=tracker)
+
+    mode_label = "mock (offline)" if mock else "live"
+    with console.status(f"[bold blue]Running benchmark ({mode_label})...[/bold blue]"):
         if category:
-            metrics = runner.run_category(category, verbose=verbose)
+            runner.run_category(category, verbose=verbose)
+        elif difficulty:
+            runner.run_difficulty(difficulty, verbose=verbose)
         else:
-            metrics = runner.run_all(verbose=verbose)
+            runner.run_all(verbose=verbose)
 
     # Print report
     console.print()

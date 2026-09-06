@@ -4,10 +4,8 @@ import time
 from typing import Any
 from urllib.parse import quote
 
-import httpx
-
 from biological_code.config import get_settings
-from biological_code.exceptions import ToolError, ToolRateLimitError, ToolTimeoutError
+from biological_code.exceptions import ToolError
 from biological_code.tools.registry import bio_tool
 from biological_code.utils.cache import cached_tool
 from biological_code.utils.http import get_retry_client
@@ -33,7 +31,7 @@ def _ncbi_common_params() -> str:
     ),
     agent="literature",
 )
-@cached_tool(ttl=300)
+@cached_tool(ttl=3600)
 def search_pubmed(query: str, max_results: int = 10) -> dict[str, Any]:
     """Search PubMed and return structured results.
 
@@ -103,7 +101,7 @@ def search_pubmed(query: str, max_results: int = 10) -> dict[str, Any]:
                 "articles": articles,
             }
 
-    except (ToolTimeoutError, ToolRateLimitError):
+    except ToolError:
         raise
     except Exception as e:
         raise ToolError("search_pubmed", str(e)) from e
@@ -114,7 +112,7 @@ def search_pubmed(query: str, max_results: int = 10) -> dict[str, Any]:
     description="Fetch the abstract of a PubMed article by its PMID.",
     agent="literature",
 )
-@cached_tool(ttl=3600)
+@cached_tool(ttl=86400)
 def fetch_pubmed_abstract(pmid: str) -> dict[str, Any]:
     """Fetch article abstract from PubMed.
 
@@ -137,7 +135,7 @@ def fetch_pubmed_abstract(pmid: str) -> dict[str, Any]:
 
             return _parse_pubmed_xml(resp.text, pmid)
 
-    except (ToolTimeoutError, ToolRateLimitError):
+    except ToolError:
         raise
     except Exception as e:
         raise ToolError("fetch_pubmed_abstract", str(e)) from e
@@ -231,7 +229,7 @@ def _parse_pubmed_xml(xml_text: str, pmid: str) -> dict[str, Any]:
     description="Search NCBI Nucleotide database for gene or sequence records.",
     agent="bioinfo",
 )
-@cached_tool(ttl=600)
+@cached_tool(ttl=3600)
 def search_nucleotide(query: str, max_results: int = 5) -> dict[str, Any]:
     """Search NCBI Nucleotide database.
 
@@ -265,7 +263,7 @@ def search_nucleotide(query: str, max_results: int = 5) -> dict[str, Any]:
                 "links": [f"https://www.ncbi.nlm.nih.gov/nuccore/{gid}" for gid in idlist],
             }
 
-    except (ToolTimeoutError, ToolRateLimitError):
+    except ToolError:
         raise
     except Exception as e:
         raise ToolError("search_nucleotide", str(e)) from e

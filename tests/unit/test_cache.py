@@ -1,9 +1,8 @@
 """Unit tests for result caching."""
 
 import time
-import pytest
 
-from biological_code.utils.cache import ResultCache, cached_tool, _SENTINEL
+from biological_code.utils.cache import _SENTINEL, ResultCache, cached_tool
 
 
 class TestResultCache:

@@ -1,141 +1,116 @@
-"""Intent Router: maps natural language to specialized agents."""
+"""Intent Router: keyword-based intent classification for horticultural research queries."""
 
+from __future__ import annotations
+
+import json
 import re
+from typing import Any
 
-from biological_code.agents.react import ReActAgent
-from biological_code.agents.experiment import ExperimentAgent
-from biological_code.agents.literature import LiteratureAgent
-from biological_code.agents.bioinfo import BioinfoAgent
+# ─── Keyword patterns ─────────────────────────────────────────────────────────
 
-# Ensure all tools are registered before any agent tries to use them.
-# This import triggers @bio_tool decorators in all tool modules.
-import biological_code.tools  # noqa: F401
-
-# Simple keyword-based routing (can be upgraded to LLM-based classification)
-ROUTE_PATTERNS = {
-    "experiment_design": [
-        r"设计.*实验", r"实验.*设计", r"protocol", r"步骤", r"对照组", r"试剂",
-        r"引物", r"primer", r"敲除", r"knockout", r"knockdown",
-        r"转染", r"transfect", r"实验方案", r"设计方案",
-        r"PCR", r"Western", r"ELISA", r"细胞培养", r"cell culture",
-    ],
-    "literature_review": [
-        r"文献", r"论文", r"综述", r"PMID", r"读论文",
+ROUTE_PATTERNS: dict[str, list[str]] = {
+    "literature": [
+        r"文献", r"论文", r"综述", r"PMID", r"读论文", r"查找.*论文",
         r"paper", r"article", r"publication", r"review",
-        r"总结.*论文", r"这篇文献", r"摘要", r"abstract",
+        r"摘要", r"abstract", r"搜索.*文献", r"找.*文章",
+        r"recent.*paper", r"find.*paper", r"search.*article",
     ],
-    "sequence_analysis": [
-        r"序列", r"BLAST", r"比对", r"alignment",
-        r"ORF", r"CDS", r"FASTA", r"genbank", r"DNA", r"RNA", r"protein sequence",
-        r"翻译", r"translate", r"反向互补", r"reverse complement",
-        r"GC含量", r"GC content", r"核酸",
-        r"UniProt", r"uniprot", r"蛋白.*信息", r"蛋白.*检索", r"protein.*info",
+    "experiment": [
+        r"设计.*实验", r"实验.*方案", r"protocol", r"步骤", r"对照组",
+        r"试剂", r"引物", r"primer", r"PCR", r"Western", r"ELISA",
+        r"培养", r"culture", r"转基因", r"transgenic",
+        r"品种.*比较", r"性状.*观测", r"田间.*试验",
     ],
-    "structure_prediction": [
-        r"结构", r"AlphaFold", r"3D", r"PDB",
-        r"structure", r"folding", r"pLDDT",
+    "sequence": [
+        r"序列", r"BLAST", r"比对", r"alignment", r"ORF", r"CDS",
+        r"FASTA", r"DNA", r"RNA", r"翻译.*序列", r"reverse complement",
+        r"GC含量", r"GC content", r"碱基", r"密码子", r"codon",
     ],
-    "pathway_analysis": [
-        r"通路", r"KEGG", r"GO", r"富集",
-        r"pathway", r"enrichment", r"enrich",
-        r"代谢", r"metabolism", r"信号通路",
-    ],
-    "blast_search": [
-        r"BLAST", r"blastn", r"blastp", r"比对.*序列", r"序列.*比对",
-        r"similarity.*search", r"homolog", r"同源",
+    "pdf": [
+        r"PDF", r"pdf", r"CAJ", r"caj", r"解析.*论文", r"解析.*文献",
+        r"提取.*内容", r"读取.*PDF", r"读取.*论文",
     ],
 }
 
-# Map intents to agent categories for tool filtering
-INTENT_TO_AGENT_CATEGORY = {
-    "experiment_design": "experiment",
-    "literature_review": "literature",
-    "sequence_analysis": "bioinfo",
-    "structure_prediction": "bioinfo",
-    "pathway_analysis": "bioinfo",
-    "blast_search": "bioinfo",
-    "general": None,  # No filter — use all tools
+INTENT_DESCRIPTIONS: dict[str, str] = {
+    "literature": "文献检索与综述",
+    "experiment": "实验方案设计",
+    "sequence": "序列分析与比对",
+    "pdf": "文献解析",
+    "general": "通用问答",
 }
+
+
+class IntentResult:
+    """Result of intent classification."""
+
+    def __init__(
+        self,
+        intent: str,
+        confidence: float,
+        matched_patterns: list[str] | None = None,
+    ) -> None:
+        self.intent = intent
+        self.confidence = confidence
+        self.matched_patterns = matched_patterns or []
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "intent": self.intent,
+            "confidence": self.confidence,
+            "description": INTENT_DESCRIPTIONS.get(self.intent, ""),
+        }
+
+
+def classify_intent(query: str) -> IntentResult:
+    """Classify user query using keyword patterns.
+
+    Returns IntentResult with intent name and confidence score.
+    """
+    # Count matches per category
+    scores: dict[str, list[str]] = {}
+    for category, patterns in ROUTE_PATTERNS.items():
+        matched = []
+        for pattern in patterns:
+            if re.search(pattern, query, re.IGNORECASE):
+                matched.append(pattern)
+        if matched:
+            scores[category] = matched
+
+    if not scores:
+        return IntentResult("general", 0.3)
+
+    # Pick the category with most matches
+    best = max(scores, key=lambda k: len(scores[k]))
+    match_count = len(scores[best])
+    # Confidence: proportional to match count (max 1.0)
+    confidence = min(0.5 + match_count * 0.15, 0.98)
+
+    return IntentResult(best, confidence, scores[best])
+
+
+# ─── Legacy router class (backward-compatible) ────────────────────────────────
 
 
 class IntentRouter:
-    """Routes user queries to the appropriate specialized agent."""
+    """Simple intent router for horticultural research queries.
+
+    Now lightweight — only does intent classification without agent dispatch.
+    """
 
     def __init__(self) -> None:
-        self._agents: dict[str, ReActAgent] = {}
-        self._default_agent = ReActAgent(name="general")
+        self.name = "router"
 
-        # Register specialized agents
-        self.register_agent("experiment_design", ExperimentAgent())
-        self.register_agent("literature_review", LiteratureAgent())
-        self.register_agent("sequence_analysis", BioinfoAgent())
-        self.register_agent("structure_prediction", BioinfoAgent())
-        self.register_agent("pathway_analysis", BioinfoAgent())
-        self.register_agent("blast_search", BioinfoAgent())
+    def classify(self, query: str) -> IntentResult:
+        """Classify a query and return intent."""
+        return classify_intent(query)
 
-    def register_agent(self, intent: str, agent: ReActAgent) -> None:
-        """Register an agent for a specific intent."""
-        self._agents[intent] = agent
+    def run(self, query: str, history: list[dict[str, str]] | None = None):
+        """Run classification + agent execution (backward compatible).
 
-    def classify(self, query: str) -> tuple[str, float]:
-        """Classify query intent and return confidence score.
-
-        Returns:
-            Tuple of (intent_name, confidence).
+        Now delegates to the unified agent.
         """
-        scores: dict[str, int] = {}
-
-        for intent, patterns in ROUTE_PATTERNS.items():
-            score = 0
-            for pattern in patterns:
-                if re.search(pattern, query, re.IGNORECASE):
-                    score += 1
-            if score > 0:
-                scores[intent] = score
-
-        if not scores:
-            return ("general", 0.5)
-
-        best_intent = max(scores, key=scores.get)
-        confidence = min(0.5 + scores[best_intent] * 0.15, 0.95)
-        return (best_intent, confidence)
-
-    def route(self, query: str) -> tuple[ReActAgent, str, str | None]:
-        """Route query to appropriate agent.
-
-        Returns:
-            Tuple of (agent, intent, agent_category).
-            agent_category is used for tool filtering (None = all tools).
-        """
-        intent, confidence = self.classify(query)
-
-        if confidence < 0.6:
-            return (self._default_agent, "general", None)
-
-        agent = self._agents.get(intent, self._default_agent)
-        category = INTENT_TO_AGENT_CATEGORY.get(intent)
-        return (agent, intent, category)
-
-    def run(self, query: str, memory_context: str | None = None) -> str:
-        """Full pipeline: classify + execute.
-
-        Args:
-            query: User's natural language query.
-            memory_context: Optional context string from MemoryManager
-                (cross-memory search results, previous session summaries, etc.).
-
-        Returns:
-            Agent's response as a string.
-        """
-        agent, intent, agent_category = self.route(query)
-
-        # If memory context is available, prepend it to the query
-        enriched_query = query
-        if memory_context:
-            enriched_query = f"{memory_context}\n\n---\n\nUser query: {query}"
-
-        return agent.run(
-            enriched_query,
-            intent_hint=intent,
-            agent_category=agent_category,
-        )
+        intent = self.classify(query)
+        # Defer to agent module for execution
+        from biological_code.agent import run_agent
+        return run_agent(query, intent=intent, history=history)

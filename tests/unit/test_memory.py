@@ -72,6 +72,7 @@ class TestEpisodicMemory:
     def episodic(self, tmp_path):
         """Create a temp episodic memory for testing."""
         import os
+
         from biological_code.config import get_settings
 
         os.environ["SESSION_DB_PATH"] = str(tmp_path / "test_sessions.sqlite")

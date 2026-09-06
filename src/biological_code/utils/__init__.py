@@ -1,11 +1,6 @@
-"""Shared utilities for Biological Code."""
+"""Utilities for Horticulture Code."""
 
-from biological_code.utils.http import get_retry_client, retry_request
-from biological_code.utils.cache import ResultCache, cached_tool
+from biological_code.utils.cache import SimpleCache, cached_tool, get_cache
+from biological_code.utils.http import get_retry_client
 
-__all__ = [
-    "get_retry_client",
-    "retry_request",
-    "ResultCache",
-    "cached_tool",
-]
+__all__ = ["SimpleCache", "cached_tool", "get_cache", "get_retry_client"]

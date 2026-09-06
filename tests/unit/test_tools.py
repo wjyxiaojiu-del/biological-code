@@ -2,13 +2,13 @@
 
 import pytest
 
+from biological_code.exceptions import ToolError, ValidationError
+from biological_code.tools.ncbi import _parse_pubmed_xml, search_pubmed
 from biological_code.tools.registry import (
     ToolRegistry,
     bio_tool,
     get_registry,
 )
-from biological_code.tools.ncbi import search_pubmed, _parse_pubmed_xml
-from biological_code.exceptions import ToolError
 
 
 class TestToolRegistry:
@@ -42,7 +42,7 @@ class TestToolRegistry:
         def divide_numbers(a: float, b: float) -> float:
             return a / b
 
-        with pytest.raises(Exception):
+        with pytest.raises((ValidationError, Exception)):
             get_registry().execute("divide_numbers", {"a": 10})
 
     def test_tool_not_found(self) -> None:

@@ -18,7 +18,7 @@ from biological_code.tools.registry import bio_tool
 
 # Try importing PDF libraries for embedded PDF extraction
 try:
-    import pypdf
+    import pypdf  # noqa: F401
     PDF_AVAILABLE = True
 except ImportError:
     PDF_AVAILABLE = False
@@ -78,7 +78,11 @@ def _extract_text_from_caj_binary(file_path: Path) -> str:
         chars = []
         while i < len(data) - 1:
             code = struct.unpack_from("<H", data, i)[0]
-            if (0x20 <= code <= 0x7E) or (0x4E00 <= code <= 0x9FFF) or (0x3000 <= code <= 0x303F) or code in (0x0A, 0x0D, 0x09):
+            is_ascii = 0x20 <= code <= 0x7E
+            is_cjk = 0x4E00 <= code <= 0x9FFF
+            is_symbol = 0x3000 <= code <= 0x303F
+            is_ctrl = code in (0x0A, 0x0D, 0x09)
+            if is_ascii or is_cjk or is_symbol or is_ctrl:
                 chars.append(chr(code))
                 i += 2
             else:
@@ -147,8 +151,8 @@ def _convert_with_caj2pdf(caj_path: str, output_dir: str) -> str | None:
 
     Returns path to converted PDF, or None if conversion fails.
     """
-    import subprocess
     import shutil
+    import subprocess
 
     # Check if caj2pdf is available
     caj2pdf = shutil.which("caj2pdf")
@@ -221,7 +225,6 @@ def parse_caj_file(file_path: str, max_chars: int = 50000) -> dict[str, Any]:
             if PDF_AVAILABLE:
                 from biological_code.tools.pdf_parser import (
                     _extract_text_from_pdf as pdf_extract,
-                    _detect_sections as detect_sections,
                 )
                 raw_text = pdf_extract(tmp_path, max_pages=50)
                 Path(tmp_path).unlink(missing_ok=True)

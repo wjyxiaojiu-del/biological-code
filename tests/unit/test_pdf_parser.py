@@ -1,19 +1,20 @@
 """Unit tests for PDF parser tools."""
 
-import pytest
-from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
+import pytest
+
+from biological_code.exceptions import ToolError
 from biological_code.tools.pdf_parser import (
+    _clean_extracted_text,
     _detect_sections,
     _extract_doi,
-    _extract_pmid,
     _extract_keywords,
-    _extract_title,
+    _extract_pmid,
     _extract_references,
-    _clean_extracted_text,
-    parse_paper_pdf,
+    _extract_title,
     extract_pdf_text,
+    parse_paper_pdf,
 )
 
 
@@ -188,7 +189,7 @@ class TestParsePaperPdf:
     """Test PDF parsing (mocked file operations)."""
 
     def test_missing_file(self) -> None:
-        with pytest.raises(Exception):
+        with pytest.raises((FileNotFoundError, ToolError)):
             parse_paper_pdf("/nonexistent/path.pdf")
 
     @patch("biological_code.tools.pdf_parser.pypdf")
@@ -217,5 +218,5 @@ class TestExtractTextFromPdf:
     """Test raw text extraction."""
 
     def test_missing_file_raises(self) -> None:
-        with pytest.raises(Exception):
+        with pytest.raises((FileNotFoundError, ToolError)):
             extract_pdf_text("/nonexistent/file.pdf")

@@ -1,12 +1,5 @@
-"""LLM model clients and embeddings."""
+"""Model clients for Horticulture Code."""
 
-from biological_code.models.deepseek import DeepSeekClient
+from biological_code.models.deepseek import DeepSeekClient, get_deepseek_client
 
-__all__ = ["DeepSeekClient", "PubMedBERTEmbedder"]
-
-
-def __getattr__(name: str):
-    if name == "PubMedBERTEmbedder":
-        from biological_code.models.embeddings import PubMedBERTEmbedder
-        return PubMedBERTEmbedder
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+__all__ = ["DeepSeekClient", "get_deepseek_client"]

@@ -3,8 +3,6 @@
 from typing import Any
 from urllib.parse import quote
 
-import httpx
-
 from biological_code.exceptions import ToolError
 from biological_code.tools.registry import bio_tool
 from biological_code.utils.cache import cached_tool
@@ -22,7 +20,7 @@ SEARCH_BASE = "https://rest.uniprot.org/uniprotkb/search"
     ),
     agent="bioinfo",
 )
-@cached_tool(ttl=600)
+@cached_tool(ttl=3600)
 def search_uniprot(query: str, organism: str = "human", max_results: int = 5) -> dict[str, Any]:
     """Search UniProt for protein entries.
 
@@ -35,7 +33,10 @@ def search_uniprot(query: str, organism: str = "human", max_results: int = 5) ->
         Dict with matching proteins including accession, name, and function.
     """
     max_results = min(max(1, max_results), 50)
-    search_query = f"({query}) AND (organism:{organism})"
+    # Map common organism names to NCBI taxon IDs
+    org_map = {"human": "9606", "mouse": "10090", "rat": "10116", "yeast": "559292"}
+    org_id = org_map.get(organism.lower(), organism)
+    search_query = f"({query}) AND (organism_id:{org_id})"
 
     try:
         with get_retry_client() as client:
@@ -50,13 +51,22 @@ def search_uniprot(query: str, organism: str = "human", max_results: int = 5) ->
 
             results = []
             for entry in data.get("results", []):
+                prot_desc = entry.get("proteinDescription", {})
+                full_name = prot_desc.get("recommendedName", {})
+                protein_name = full_name.get("fullName", {}).get("value", "N/A")
+                gene_names = [
+                    g["geneName"]["value"]
+                    for g in entry.get("genes", [])
+                    if "geneName" in g
+                ]
+                acc = entry.get("primaryAccession", "N/A")
                 results.append({
-                    "accession": entry.get("primaryAccession", "N/A"),
-                    "protein_name": entry.get("proteinDescription", {}).get("recommendedName", {}).get("fullName", {}).get("value", "N/A"),
-                    "gene_names": [g["geneName"]["value"] for g in entry.get("genes", []) if "geneName" in g],
+                    "accession": acc,
+                    "protein_name": protein_name,
+                    "gene_names": gene_names,
                     "organism": entry.get("organism", {}).get("scientificName", "N/A"),
                     "length": entry.get("sequence", {}).get("length", 0),
-                    "url": f"https://www.uniprot.org/uniprotkb/{entry.get('primaryAccession', '')}",
+                    "url": f"https://www.uniprot.org/uniprotkb/{acc}",
                 })
 
             return {
@@ -75,7 +85,7 @@ def search_uniprot(query: str, organism: str = "human", max_results: int = 5) ->
     description="Fetch detailed information for a UniProt protein by accession number.",
     agent="bioinfo",
 )
-@cached_tool(ttl=3600)
+@cached_tool(ttl=86400)
 def fetch_uniprot_entry(accession: str) -> dict[str, Any]:
     """Fetch full UniProt entry details.
 
@@ -101,10 +111,18 @@ def fetch_uniprot_entry(accession: str) -> dict[str, Any]:
                         "term": ref.get("properties", [{}])[0].get("value", ""),
                     })
 
+            prot_desc = data.get("proteinDescription", {})
+            full_name = prot_desc.get("recommendedName", {})
+            protein_name = full_name.get("fullName", {}).get("value", "N/A")
+            gene_names = [
+                g["geneName"]["value"]
+                for g in data.get("genes", [])
+                if "geneName" in g
+            ]
             return {
                 "accession": data.get("primaryAccession", accession),
-                "protein_name": data.get("proteinDescription", {}).get("recommendedName", {}).get("fullName", {}).get("value", "N/A"),
-                "gene_names": [g["geneName"]["value"] for g in data.get("genes", []) if "geneName" in g],
+                "protein_name": protein_name,
+                "gene_names": gene_names,
                 "sequence": data.get("sequence", {}).get("sequence", ""),
                 "sequence_length": data.get("sequence", {}).get("length", 0),
                 "organism": data.get("organism", {}).get("scientificName", "N/A"),

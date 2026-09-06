@@ -6,14 +6,11 @@ nucleotide (blastn) and protein (blastp) databases.
 
 import time
 from typing import Any
-from urllib.parse import quote
-
-import httpx
 
 from biological_code.config import get_settings
-from biological_code.exceptions import ToolError, ToolTimeoutError
+from biological_code.exceptions import ToolError
 from biological_code.tools.registry import bio_tool
-from biological_code.utils.cache import cached_tool
+from biological_code.utils.cache import get_cache
 from biological_code.utils.http import get_retry_client
 
 BLAST_API = "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi"
@@ -60,10 +57,19 @@ def _submit_blast(
 
     # Parse RID from response
     text = resp.text
+    # NCBI sometimes returns HTML (login page, error page) instead of plain text
+    if "<html" in text.lower() or "<!doctype" in text.lower():
+        raise ToolError(
+            "blast_search",
+            "NCBI returned HTML instead of BLAST response. "
+            "NCBI may require API key or have rate-limited this IP.",
+        )
+
     for line in text.split("\n"):
         if "RID" in line and "=" in line:
             rid = line.split("=")[1].strip()
-            if rid:
+            # Reject obviously invalid RIDs (HTML fragments, etc.)
+            if rid and not rid.startswith("<") and len(rid) < 50:
                 return rid
 
     raise ToolError("blast_search", "Failed to get RID from BLAST submission")
@@ -107,11 +113,16 @@ def _poll_blast(rid: str) -> dict[str, Any]:
 
             time.sleep(POLL_INTERVAL)
 
-    raise ToolTimeoutError("blast_search", f"BLAST timed out after {MAX_POLL_TIME}s (RID: {rid})")
+    raise ToolError("blast_search", f"BLAST timed out after {MAX_POLL_TIME}s (RID: {rid})")
 
 
 def _fetch_blast_results(rid: str) -> dict[str, Any]:
-    """Fetch BLAST results in JSON2 format."""
+    """Fetch BLAST results in JSON2 format. Caches by RID."""
+    cache = get_cache()
+    cached = cache.get("blast_fetch", {"rid": rid}, namespace="blast_rid")
+    if cached is not None:
+        return cached  # type: ignore[no-any-return]
+
     params = {
         "CMD": "Get",
         "FORMAT_TYPE": "JSON2",
@@ -119,10 +130,14 @@ def _fetch_blast_results(rid: str) -> dict[str, Any]:
     }
     params.update(_blast_common_params())
 
-    with get_retry_client(timeout=60) as client:
+    with get_retry_client(timeout=60, service="blast") as client:
         resp = client.get(BLAST_API, params=params)
         resp.raise_for_status()
-        return resp.json()
+        result: dict[str, Any] = resp.json()
+
+    # Cache RID results for 1 hour
+    cache.set("blast_fetch", {"rid": rid}, result, ttl=3600, namespace="blast_rid")
+    return result
 
 
 def _parse_blast_json2(data: dict[str, Any]) -> dict[str, Any]:
@@ -241,7 +256,7 @@ def blast_search(
         parsed["database"] = database
         return parsed
 
-    except (ToolError, ToolTimeoutError):
+    except ToolError:
         raise
     except Exception as e:
         raise ToolError("blast_search", str(e)) from e

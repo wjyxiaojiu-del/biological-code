@@ -1,5 +1,1 @@
-"""User interfaces: CLI and Web."""
-
-from biological_code.ui.cli import main
-
-__all__ = ["main"]
+"""UI layer — CLI interface."""

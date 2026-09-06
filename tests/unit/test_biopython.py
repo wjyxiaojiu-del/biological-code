@@ -1,14 +1,13 @@
 """Unit tests for local BioPython tools."""
 
-import pytest
 
 from biological_code.tools.local.biopython_tools import (
-    parse_fasta,
-    translate_dna,
-    reverse_complement,
+    design_primers,
     find_orfs,
     gc_content,
-    design_primers,
+    parse_fasta,
+    reverse_complement,
+    translate_dna,
 )
 
 

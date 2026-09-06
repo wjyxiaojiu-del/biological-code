@@ -1,8 +1,9 @@
-"""Memory systems for Biological Code."""
+"""Memory module for Biological Code (horticultural research agent).
 
-from biological_code.memory.working import WorkingMemory
-from biological_code.memory.semantic import SemanticMemory
-from biological_code.memory.episodic import EpisodicMemory
-from biological_code.memory.manager import MemoryManager
+Provides a simple SessionMemory class that combines in-memory
+conversation context with SQLite persistence.
+"""
 
-__all__ = ["WorkingMemory", "SemanticMemory", "EpisodicMemory", "MemoryManager"]
+from biological_code.memory.manager import SessionMemory
+
+__all__ = ["SessionMemory"]

@@ -5,13 +5,20 @@ Uses mocked LLM responses to avoid API calls.
 """
 
 import json
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import PropertyMock, patch
 
-from biological_code.agents.router import IntentRouter
-from biological_code.agents.react import ReActAgent
 from biological_code.agents.experiment import ExperimentAgent
 from biological_code.agents.literature import LiteratureAgent
+from biological_code.agents.react import ReActAgent
+from biological_code.agents.router import IntentRouter
+
+
+def _make_agent(name: str = "general", max_steps: int = 3) -> ReActAgent:
+    """Create an agent with mocked is_available."""
+    agent = ReActAgent(name=name, max_steps=max_steps)
+    # Force is_available to return True for testing
+    type(agent.llm).is_available = PropertyMock(return_value=True)
+    return agent
 
 
 class TestAgentE2E:
@@ -22,21 +29,24 @@ class TestAgentE2E:
         router = IntentRouter()
 
         # Experiment intent
-        agent = router.route("设计一个CRISPR敲除实验")
+        agent, intent, _ = router.route("设计一个CRISPR敲除实验")
         assert isinstance(agent, ExperimentAgent)
+        assert intent == "experiment_design"
 
         # Literature intent
-        agent = router.route("帮我找几篇关于ferroptosis的文献")
+        agent, intent, _ = router.route("帮我找几篇关于ferroptosis的文献")
         assert isinstance(agent, LiteratureAgent)
+        assert intent == "literature_review"
 
         # General intent (low confidence)
-        agent = router.route("hello world")
+        agent, intent, _ = router.route("hello world")
         assert isinstance(agent, ReActAgent)
+        assert intent == "general"
 
     @patch("biological_code.models.deepseek.DeepSeekClient.chat")
     def test_react_agent_tool_call_flow(self, mock_chat) -> None:
         """Test ReAct agent with native tool calling."""
-        agent = ReActAgent(name="general", max_steps=3)
+        agent = _make_agent(max_steps=3)
 
         # First call: LLM returns a tool call
         tool_call_id = "call_123"
@@ -76,7 +86,7 @@ class TestAgentE2E:
     @patch("biological_code.models.deepseek.DeepSeekClient.chat")
     def test_react_agent_direct_answer(self, mock_chat) -> None:
         """Test ReAct agent when LLM gives direct answer (no tool call)."""
-        agent = ReActAgent(name="general", max_steps=3)
+        agent = _make_agent(max_steps=3)
 
         mock_chat.return_value = {
             "choices": [{
@@ -94,7 +104,7 @@ class TestAgentE2E:
     @patch("biological_code.models.deepseek.DeepSeekClient.chat")
     def test_react_agent_max_steps(self, mock_chat) -> None:
         """Test agent stops at max steps."""
-        agent = ReActAgent(name="general", max_steps=2)
+        agent = _make_agent(max_steps=2)
 
         # Always return tool calls (never gives final answer)
         mock_chat.return_value = {
@@ -120,7 +130,7 @@ class TestAgentE2E:
     @patch("biological_code.models.deepseek.DeepSeekClient.chat")
     def test_react_agent_fallback_parsing(self, mock_chat) -> None:
         """Test agent's text-based ACTION/INPUT fallback."""
-        agent = ReActAgent(name="general", max_steps=3)
+        agent = _make_agent(max_steps=3)
 
         mock_chat.side_effect = [
             # Step 1: text-based action
@@ -152,6 +162,7 @@ class TestAgentE2E:
     def test_experiment_agent_uses_template(self, mock_chat) -> None:
         """Test that ExperimentAgent uses the experiment template."""
         agent = ExperimentAgent()
+        type(agent.llm).is_available = PropertyMock(return_value=True)
 
         mock_chat.return_value = {
             "choices": [{
@@ -162,7 +173,7 @@ class TestAgentE2E:
             }],
         }
 
-        result = agent.run("Design a CRISPR knockout experiment for TP53")
+        agent.run("Design a CRISPR knockout experiment for TP53")
 
         # Verify the system prompt was built (may use template or fallback)
         assert mock_chat.called
@@ -176,6 +187,7 @@ class TestAgentE2E:
     def test_literature_agent_citation_rules(self, mock_chat) -> None:
         """Test that LiteratureAgent includes citation rules."""
         agent = LiteratureAgent()
+        type(agent.llm).is_available = PropertyMock(return_value=True)
 
         mock_chat.return_value = {
             "choices": [{
@@ -186,7 +198,7 @@ class TestAgentE2E:
             }],
         }
 
-        result = agent.run("Summarize recent papers on ferroptosis")
+        agent.run("Summarize recent papers on ferroptosis")
 
         call_args = mock_chat.call_args
         messages = call_args.kwargs.get("messages", call_args[1].get("messages", []))

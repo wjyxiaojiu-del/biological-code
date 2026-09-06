@@ -3,14 +3,12 @@
 These tests use mocked HTTP responses so they run without network access.
 """
 
-import json
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
-from biological_code.tools.ncbi import search_pubmed, fetch_pubmed_abstract
-from biological_code.tools.uniprot import search_uniprot, fetch_uniprot_entry
-from biological_code.tools.kegg import search_kegg_pathway, get_kegg_compound
-from biological_code.tools.alphafold import get_alphafold_structure, search_alphafold
+from biological_code.tools.alphafold import search_alphafold
+from biological_code.tools.kegg import get_kegg_compound, search_kegg_pathway
+from biological_code.tools.ncbi import search_pubmed
+from biological_code.tools.uniprot import search_uniprot
 
 
 class TestPubMedMock:
